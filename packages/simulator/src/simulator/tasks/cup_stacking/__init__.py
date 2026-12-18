@@ -29,3 +29,13 @@ gym.register(
         "env_cfg_entry_point": f"{__name__}.cup_stacking_wide_env_cfg:CupStackingWideEnvCfg",
     },
 )
+
+# Iteration-4 recording variant: the v1 environment, recorded with CupStackingRecoveryStateMachine.
+gym.register(
+    id="HCIS-CupStacking-SingleArm-v3",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.cup_stacking_wide_env_cfg:CupStackingWideEnvCfg",
+    },
+)

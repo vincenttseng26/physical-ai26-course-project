@@ -619,3 +619,124 @@ class CupStackingPlaceStateMachine(CupStackingStrictStateMachine):
         super().reset()
         self._prev_blue_pos_w = None
         self._open_hand_pos_w = None
+
+
+class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
+    """Shows how to recover from being off the path before the grasp (task v3). Placing is the same as in v2.
+
+    The policy trained on v1 recordings failed at the grasp. In its rollouts the hand fell about 1 cm behind the
+    demonstrations within the first second and never made up for it, although the policy planned anew every 100
+    steps. The recordings explain this (cp_tools/analysis/closed_loop.py, probe_policy.py):
+
+    * For a given cup position, every demonstration has the hand at the same place at the same step, within 0.1 cm.
+      The policy therefore learned to read the cup position partly from its own joint angles, and it never saw a correction.
+    * The recorder drops the first 5 steps after a reset, so a demonstration starts in motion and a rollout at rest.
+
+    Until the hand is close to the cup, this class therefore
+
+    * keeps the arm at rest during the dropped steps;
+    * moves straight towards the cup instead of following a time table, so that the action depends only on what the
+      policy can observe;
+    * displaces the hand by up to 3 cm at random times, at unchanged joint velocities. The displacement is not part of the
+      recorded actions; what is recorded is the controller's correction, as in DART (Laskey et al., CoRL 2017).
+
+    The displacements have their own random numbers, so a recording with the same seed has the same start states as v1 and v2.
+    """
+
+    _APPROACH = 1
+
+    REST_STEPS = 5  # LeRobotRecorderManager._skip_frames
+    MAX_SHIFT = 0.03  # m, horizontal; the largest error of the policy at the grasp was 3.3 cm
+    MAX_SHIFT_Z = 0.01  # m, up or down
+    SHIFT_INTERVAL = (20, 60)  # steps between two displacements
+    CAMERA_PERIOD = 2  # steps between two camera images; the first observation after a displacement gets a new one
+    MIN_SHIFT_HEIGHT = 0.125  # m of the hand above the cup's root (its rim), which leaves the fingertips 2 cm above the rim
+    CENTERED = 0.01  # m from the axis of the cup; farther away, the hand does not go down
+
+    # Worst case 1065 steps = 17.8 s, inside the 20 s graded episode.
+    PHASE_LIMITS: tuple[tuple[int, int, float | None], ...] = (
+        (20, 320, 0.010),  # 0 move above the blue cup, at constant speed
+        *CupStackingPlaceStateMachine.PHASE_LIMITS[1:],
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._seed: int = 0
+        self._attempt: int = 0
+        self._rng = torch.Generator()
+        self._rest_joint_target: torch.Tensor | None = None
+        self._rest_steps_left: int = self.REST_STEPS
+        self._steps: int = 0  # since the reset
+        self._next_shift: int = 0
+        self._shifts: int = 0
+
+    def setup(self, env) -> None:
+        super().setup(env)
+        self._seed = int(env.cfg.seed or 0)
+
+    def get_action(self, env) -> torch.Tensor:
+        robot = env.scene["robot"]
+        if self._rest_steps_left > 0:
+            if self._rest_joint_target is None:
+                self._rest_joint_target = self._arm_joint_pos(robot).clone()
+            return torch.cat([self._rest_joint_target, _constant_gripper(env.num_envs, env.device, _GRIPPER_OPEN)], dim=-1)
+
+        self._hand_pos_w = self._ee_pos_w(robot).clone()
+        actions = super().get_action(env)
+        # After the action has been computed: it belongs to the observation before the displacement.
+        if self._event <= self._APPROACH:
+            self._next_shift -= 1
+            height = self._hand_pos_w[:, 2] - env.scene[_BLUE_CUP_NAME].data.root_pos_w[:, 2]
+            new_image_next = (self._steps + 1) % self.CAMERA_PERIOD == 0
+            if self._next_shift <= 0 and new_image_next and bool((height >= self.MIN_SHIFT_HEIGHT).all()):
+                self._displace_hand(env)
+                self._next_shift = self._draw_interval()
+        return actions
+
+    def _phase_move_above_target(self, blue_cup_pos_w, num_envs, device):
+        target_pos_w = blue_cup_pos_w.clone()
+        target_pos_w[:, 2] += _HOVER_Z_OFFSET
+        return target_pos_w, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
+
+    def _phase_approach_blue(self, blue_cup_pos_w, num_envs, device):
+        target_pos_w, gripper_cmd = super()._phase_approach_blue(blue_cup_pos_w, num_envs, device)
+        off_axis = torch.linalg.norm(self._hand_pos_w[:, :2] - blue_cup_pos_w[:, :2], dim=-1) > self.CENTERED
+        target_pos_w[:, 2] = torch.where(off_axis, self._hand_pos_w[:, 2], target_pos_w[:, 2])
+        return target_pos_w, gripper_cmd
+
+    def _draw_interval(self) -> int:
+        low, high = self.SHIFT_INTERVAL
+        return int(torch.randint(low, high + 1, (1,), generator=self._rng).item())
+
+    def _displace_hand(self, env) -> None:
+        """Move the arm, at once, to where the hand is off its path: uniform in a disc, and a little up or down."""
+        robot = env.scene["robot"]
+        u = torch.rand(env.num_envs, 3, generator=self._rng)
+        radius, angle = self.MAX_SHIFT * torch.sqrt(u[:, 0]), 2.0 * math.pi * u[:, 1]
+        shift = torch.zeros(env.num_envs, 6)
+        shift[:, 0], shift[:, 1] = radius * torch.cos(angle), radius * torch.sin(angle)
+        shift[:, 2] = self.MAX_SHIFT_Z * (2.0 * u[:, 2] - 1.0)
+        joint_pos = self._arm_joint_pos(robot) + self._compute_delta_joint_pos(
+            shift.to(env.device), self._ee_jacobian_root(robot)
+        )
+        robot.write_joint_position_to_sim(self._clamp_arm_joint_pos(robot, joint_pos), joint_ids=self._arm_joint_ids)
+        self._shifts += 1
+
+    def advance(self) -> None:
+        self._steps += 1
+        if self._rest_steps_left > 0:
+            self._rest_steps_left -= 1
+            return
+        super().advance()
+        if self._episode_done:
+            print(f"[{type(self).__name__}] displaced the hand {self._shifts} times")
+
+    def reset(self) -> None:
+        super().reset()
+        self._attempt += 1  # 1 for the first attempt of a recording, as in its "[Data Usage]" lines
+        self._rng.manual_seed(1_000_003 * self._seed + self._attempt)
+        self._rest_joint_target = None
+        self._rest_steps_left = self.REST_STEPS
+        self._steps = 0
+        self._next_shift = self._draw_interval()
+        self._shifts = 0

@@ -1,7 +1,7 @@
 # Cup Stacking: additions to the course repository
 
 Everything our group added on top of the course repository for the Entry Level, and the commands that
-reproduce all three iterations. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
+reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
 `eval/`, and the robot's joint damping and stiffness are unchanged.
 
 ## What was added
@@ -11,12 +11,15 @@ reproduce all three iterations. The provided `HCIS-CupStacking-SingleArm-v0` tas
 | `packages/simulator/src/simulator/tasks/cup_stacking/cup_stacking_wide_env_cfg.py` | Recording task `HCIS-CupStacking-SingleArm-v1`: same scene as v0, but cup positions, lighting and wording are randomized over the evaluation ranges plus a small margin. |
 | `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
 | same file | `CupStackingPlaceStateMachine`, used by task `HCIS-CupStacking-SingleArm-v2` only (v2 is the v1 environment). It carries until the cup itself is above the pink cup and at rest, lowers until contact, opens the gripper with the hand at rest, and only then moves up. |
-| `scripts/datagen/generate.py` | Registers v1 and v2 with their state machines. |
+| same file | `CupStackingRecoveryStateMachine`, used by task `HCIS-CupStacking-SingleArm-v3` only (v3 is the v1 environment). The v2 controller, whose demonstrations also show how to correct: the hand is displaced by up to 3 cm at random times before the grasp, and only the way back is in the recorded actions. The arm rests during the 5 steps that the recorder drops, so a demonstration starts at rest as a rollout does. |
+| `tests/test_cup_stacking_controllers.py` | Runs the three controllers on a kinematic arm, without the simulator. |
+| `scripts/datagen/generate.py` | Registers v1, v2 and v3 with their state machines. |
 | `my_specs/cup_stacking/*.ttl` | Our requirements: object position, lighting and wording over the evaluation distribution, and the position of the two cups relative to each other. |
 | `packages/data_verification/src/data_verification/axes/relative_position/` | A fourth verification axis: episodes per cell of the offset between two objects. The provided position axis checks each object on its own. Guide: [Relative Position](../docs/relative_position.md); templates: `specs/<task>/relative_position.ttl`; tests: `tests/test_relative_position.py`. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
 | `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
+| `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, with video, also the failed ones that the recorder does not save. |
 | `cp_tools/eval/cup_stacking_range_eval.py` | Range test: the public evaluation with cup offsets of ±15 cm instead of ±10 cm, to see how far a policy works outside its training range (±11 cm). |
 | `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
@@ -103,6 +106,17 @@ With `--task HCIS-CupStacking-SingleArm-v2`, the same command runs the v2 contro
 start states. This is how we found and checked the change in v2: v1 failed in all 12 attempts that had
 failed in the recording, v2 succeeded in all 12.
 
+Because the start states follow from the seed, the coverage of a recording can be computed before making it.
+This ranks candidate seeds by the number of attempts after which every cell has its minimum (general shell,
+needs a GPU). It assumes that every attempt is saved, so leave a margin:
+
+```bash
+uv run python cp_tools/plan_recording.py --specs my_specs/cup_stacking/{object_pose,relative_position}.ttl \
+    --existing "datasets/${HF_USER}/cupstack_it2" --seeds 5-60 --attempts 200
+```
+
+We wrote it after iteration 3 had been recorded; the seeds above were not chosen with it.
+
 ### 2. Quality control and verification
 
 ```bash
@@ -114,7 +128,7 @@ cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b cu
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
 `outputs/qc/<name>/`, the store to `stores/<name>/`.
 
-The script checks the three axes of the course. All four specs at once, with the relative position of the cups:
+The script checks all four specs. The same check on an existing store:
 
 ```bash
 uv run python scripts/store.py verify --store stores/cupstack_it2 \
@@ -179,6 +193,13 @@ python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it
 # grasp error against the distance to the nearest demonstration, one panel per rollout
 python $A/plot_grasp_error.py outputs/analysis/failure_modes_it1.csv outputs/analysis/failure_modes_it2.csv \
     --labels "iteration 1" "iteration 2" --out outputs/analysis/grasp_error.png
+# how close the hand comes to the cup in the rollouts, next to the demonstrations
+python $A/closed_loop.py --policy "Iteration 2" outputs/rollout_record/act_it2 "datasets/${HF_USER}/cupstack_it2" \
+    --out outputs/analysis
+# without the simulator: is the predicted grasp right on new starts, and does the policy find the cup in its images
+# or infer it from its own joint angles? (needs a GPU)
+python $A/probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/*0/pretrained_model \
+    --datasets "datasets/${HF_USER}/cupstack_it3" --train "datasets/${HF_USER}/cupstack_it2" --out outputs/analysis/probe_it2.json
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far
@@ -205,7 +226,7 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed in the original repository, and 158 passed and 1 failed
+- `make test` reports 135 passed and 1 failed in the original repository, and 168 passed and 1 failed
   with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
   looks for a source line that `scripts/rollout.py` no longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as

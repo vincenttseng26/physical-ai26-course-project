@@ -210,6 +210,10 @@ One-axis test of iteration 1: the same command with `--task=cp_tools/eval/cup_st
 (both leave the recorded range) and a rollout of the recording task itself (`--task=HCIS-CupStacking-SingleArm-v0`,
 neither does) this gives all four combinations.
 
+Action-horizon test of iteration 2: the same command with `--seed=7 --eval_rounds=50`, once as it is (100 actions per
+prediction) and once with `--policy_action_horizon=25`. It uses another seed, so that nothing is tuned on the 100
+reported episodes.
+
 ### 5. Compare a rollout with its training dataset
 
 ```bash
@@ -251,7 +255,8 @@ python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration
 # range test: success by which cup starts outside the training range, and by how far
 python $A/range_test.py <range_it2.jsonl> <range_it3.jsonl> --labels "Iteration 2" "Iteration 3" \
     --out outputs/analysis
-# where the hand goes when a cup starts outside the positions of the training data (failure_modes.py first)
+# where the hand goes when a cup starts outside the positions of the training data (failure_modes.py first);
+# policies that ran the same start states are also compared rollout by rollout
 python $A/extrapolation.py --out outputs/analysis \
     --policy "Iteration 1" outputs/analysis/failure_modes_it1.csv outputs/rollout_record/act_it1 \
         "datasets/${HF_USER}/cupstack_it1" \

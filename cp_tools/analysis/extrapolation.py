@@ -12,7 +12,8 @@ A policy that extrapolates keeps the first distance small. One that only interpo
 area, and the distance to the cup grows by 1 cm per centimetre outside.
 
 It reads the csv files of failure_modes.py and the traces of rollout_record.py, prints a summary per policy and writes
-extrapolation.json.
+extrapolation.json and the distances of every rollout (cm, extrapolation.csv). If two policies ran the same start states,
+it also counts in how many of the rollouts outside the known area the hand of the second one is nearer to the cup.
 
 Usage (one --policy per rollout):
   python -I extrapolation.py --policy "Iteration 1" failure_modes_it1.csv outputs/rollout_record/act_it1 \
@@ -21,6 +22,7 @@ Usage (one --policy per rollout):
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -64,6 +66,27 @@ def measure(row: pd.Series, trace: dict[str, np.ndarray], starts: pd.DataFrame) 
     return result
 
 
+def slope_interval(x: np.ndarray, y: np.ndarray, draws: int = 10_000) -> list[float]:
+    """95 % bootstrap interval of the least-squares slope of y over x (whole rollouts drawn with replacement)."""
+    pick = np.random.default_rng(0).integers(0, len(x), (draws, len(x)))
+    dx, dy = (v[pick] - v[pick].mean(axis=1, keepdims=True) for v in (np.asarray(x), np.asarray(y)))
+    with np.errstate(divide="ignore", invalid="ignore"):  # a draw of one rollout only has no slope
+        slopes = (dx * dy).sum(axis=1) / (dx**2).sum(axis=1)
+    return [float(v) for v in np.nanpercentile(slopes, [2.5, 97.5])]
+
+
+def nearer(first: pd.DataFrame, second: pd.DataFrame) -> tuple[int, int] | None:
+    """(rollouts in which the hand of the second policy is nearer to the cup, rollouts outside the area known to both)."""
+    starts = ["blue_cup_x", "blue_cup_y", "pink_cup_x", "pink_cup_y"]
+    both = first.merge(second, on="episode", suffixes=("", "_2"))
+    if len(both) != len(first) or len(both) != len(second):
+        return None
+    if not np.allclose(both[starts], both[[f"{s}_2" for s in starts]], atol=1e-4):
+        return None
+    both = both[(both[["outside", "outside_2"]].min(axis=1) > FAR)].dropna(subset=["to_cup", "to_cup_2"])
+    return int((both["to_cup_2"] < both["to_cup"]).sum()), len(both)
+
+
 def summarize(df: pd.DataFrame) -> dict:
     """Numbers of one policy (cm)."""
     closed = df.dropna(subset=["to_cup"]) * 100
@@ -72,7 +95,9 @@ def summarize(df: pd.DataFrame) -> dict:
     if len(far):
         slope, offset = np.polyfit(closed["outside"], closed["to_cup"], 1)
         report |= {
-            "distance to the cup per cm outside": float(slope), "distance to the cup at the edge": float(offset),
+            "distance to the cup per cm outside": float(slope),
+            "95 % interval": slope_interval(closed["outside"].to_numpy(), closed["to_cup"].to_numpy()),
+            "distance to the cup at the edge": float(offset),
             "r2": float(np.corrcoef(closed["outside"], closed["to_cup"])[0, 1] ** 2),
             "hand nearer to the known area than to the cup": int((far["to_known"] < far["to_cup"]).sum()),
             "median distance to the cup": float(far["to_cup"].median()),
@@ -92,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--policy", nargs=4, action="append", required=True, metavar=("LABEL", "CSV", "TRACES", "DATASET"))
     ap.add_argument("--out", type=Path, default=Path("."))
     args = ap.parse_args(argv)
-    report = {}
+    report, tables = {}, {}
     for label, csv, traces, dataset in args.policy:
         rows, starts = pd.read_csv(csv), dataset_starts(Path(dataset))
         rows = rows[rows["status"].isin(("succeeded", "failed"))]
@@ -100,13 +125,25 @@ def main(argv: list[str] | None = None) -> int:
         for _, row in rows.iterrows():
             with np.load(Path(traces) / f"ep_{int(row['episode']):03d}.npz") as trace:
                 measured.append(measure(row, trace, starts))
-        report[label] = summarize(pd.DataFrame(measured))
+        keep = ["episode", "status", "mode", "blue_cup_x", "blue_cup_y", "pink_cup_x", "pink_cup_y"]
+        tables[label] = pd.concat([rows[keep].reset_index(drop=True), pd.DataFrame(measured)], axis=1)
+        report[label] = summarize(tables[label])
         print(label)
         for name, value in report[label].items():
             values = value if isinstance(value, list) else [value]
             print(f"  {name}: " + " to ".join(f"{v:.2f}" if isinstance(v, float) else str(v) for v in values))
+    pairs = {}
+    for a, b in itertools.combinations(tables, 2):
+        count = nearer(tables[a], tables[b])
+        if count and count[1]:
+            pairs[f"{b} nearer to the cup than {a}"] = count
+            print(f"{b} nearer to the cup than {a}: {count[0]} of {count[1]}")
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "extrapolation.json").write_text(json.dumps(report, indent=2))
+    (args.out / "extrapolation.json").write_text(json.dumps(report | {"pairs": pairs}, indent=2))
+    distances = ["outside", "to_cup", "to_known", "drop_to_pink", "drop_to_known"]
+    table = pd.concat([t.assign(policy=label) for label, t in tables.items()])
+    table[distances] = (table[distances] * 100).round(3)
+    table.to_csv(args.out / "extrapolation.csv", index=False)
     return 0
 
 

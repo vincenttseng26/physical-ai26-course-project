@@ -78,6 +78,39 @@ class TestExtrapolation(unittest.TestCase):
         self.assertAlmostEqual(got["median distance to the known area"], 1.5, places=6)
         self.assertTrue(np.allclose(got["distance to the pink cup when dropped"], [6.0, 6.0]))
 
+    def test_interval(self):
+        rng = np.random.default_rng(1)
+        x = np.r_[np.zeros(20), rng.uniform(0, 8, 30)]
+        y = 1 + 0.5 * x + rng.normal(0, 1, 50)
+        pick = np.random.default_rng(0).integers(0, 50, (200, 50))
+        expected = np.percentile([np.polyfit(x[i], y[i], 1)[0] for i in pick], [2.5, 97.5])
+        self.assertTrue(np.allclose(extrapolation.slope_interval(x, y, draws=200), expected))
+        self.assertTrue(np.all(np.isfinite(extrapolation.slope_interval(np.array([0.0, 1.0]), np.array([0.0, 2.0])))))
+
+    def test_pairs(self):
+        """Policy q has the same rollouts as p, except that its hand is 1 cm nearer to the cup in episode 1."""
+        with np.load(self.root / "ep_001.npz") as trace:
+            traces = dict(trace)
+        (self.root / "q").mkdir()
+        for path in self.root.glob("ep_*.npz"):
+            (self.root / "q" / path.name).write_bytes(path.read_bytes())
+        traces["hand"][70:, 0] -= 0.01
+        np.savez(self.root / "q/ep_001.npz", **traces)
+        rows = pd.read_csv(self.root / "modes.csv")
+        rows.assign(blue_cup_x=rows["blue_cup_x"] + 0.001).to_csv(self.root / "moved.csv", index=False)
+
+        def policy(name, csv, folder):
+            return ["--policy", name, str(self.root / csv), str(self.root / folder), str(self.root / "ds")]
+
+        args = policy("p", "modes.csv", "") + policy("q", "modes.csv", "q") + policy("other starts", "moved.csv", "q")
+        self.assertEqual(extrapolation.main([*args, "--out", str(self.root)]), 0)
+        got = json.loads((self.root / "extrapolation.json").read_text())
+        self.assertEqual(got["pairs"], {"q nearer to the cup than p": [1, 2]})
+        table = pd.read_csv(self.root / "extrapolation.csv").set_index(["policy", "episode"])
+        self.assertEqual(len(table), 15)
+        self.assertAlmostEqual(table.loc[("p", 1), "to_cup"], 4.0, places=3)
+        self.assertAlmostEqual(table.loc[("q", 1), "to_cup"], 3.0, places=3)
+
     def test_nothing_outside(self):
         df = pd.DataFrame({"outside": [0.0, 0.0], "to_cup": [0.01, 0.02], "to_known": [0.01, 0.02],
                            "drop_to_pink": [np.nan] * 2, "drop_to_known": [np.nan] * 2})

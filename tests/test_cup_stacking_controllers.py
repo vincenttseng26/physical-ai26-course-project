@@ -103,6 +103,7 @@ class FakeEnv:
         self.scene = Scene(robot=self.robot, **cups)
         self.displacements = []  # hand position before and after each one
         self.momentum = 0.0  # share of its speed that the arm keeps; above 0 it overshoots
+        self.sag = 0.0  # m; the arm settles this far below its target
 
     def _jacobians(self):
         full = torch.zeros(1, 1, 6, 9)
@@ -137,7 +138,8 @@ class FakeEnv:
     def step(self, action):
         self.steps += 1
         self.velocity = self.momentum * self.velocity + (1 - self.momentum) * LAG * (action[0, :7] - self.q)
-        self._set(self.q + self.velocity)
+        weight = LAG * torch.linalg.pinv(self.jacobian[:3]) @ torch.tensor([0.0, 0.0, self.sag])
+        self._set(self.q + self.velocity - weight)
         off_axis = float(torch.linalg.norm(self.hand[:2] - self.blue[:2]))
         floor = self.pink[2] + STACKED if torch.linalg.norm(self.blue[:2] - self.pink[:2]) < 0.04 else torch.tensor(TABLE_Z)
         if action[0, 7] < 0:
@@ -189,7 +191,8 @@ def starts(n, seed=0):
     return out
 
 
-@pytest.mark.parametrize("name", ["CupStackingStrictStateMachine", "CupStackingPlaceStateMachine", "CupStackingRecoveryStateMachine"])
+@pytest.mark.parametrize("name", ["CupStackingStrictStateMachine", "CupStackingPlaceStateMachine",
+                                  "CupStackingRecoveryStateMachine", "CupStackingPromptStateMachine"])
 def test_controller_stacks_the_cup_from_every_start(sm, name):
     controller, env = make(sm, name)
     for blue, pink in starts(12):
@@ -349,3 +352,55 @@ def test_recovery_displacements_follow_from_seed_and_attempt(sm):
     assert all(torch.equal(a, b) for x, y in zip(first, again) for a, b in zip(x, y))
     assert not torch.allclose(first[0][0], first[1][0])
     assert not torch.allclose(first[0][0], other[0][0])
+
+
+def carry(sm, name, sag):
+    """Steps of the carry phase when the arm settles `sag` m too low in this phase, and whether the attempt succeeds."""
+    controller, env = make(sm, name)
+    env.reset((8.92, 6.54), (9.05, 6.52))
+    controller.reset()
+    steps = 0
+    while not controller.is_episode_done:
+        carrying = controller._event == controller._CARRY
+        env.sag = sag if carrying else 0.0
+        steps += carrying
+        env.step(controller.get_action(env))
+        controller.advance()
+    return steps, controller.check_success(env)
+
+
+def test_prompt_controller_does_not_wait_for_an_arm_that_settles_too_low(sm):
+    cap = sm.CupStackingRecoveryStateMachine.PHASE_LIMITS[sm.CupStackingRecoveryStateMachine._CARRY][1]
+    v3, v4 = ({sag: carry(sm, name, sag) for sag in (0.0, 0.006, 0.012)}
+              for name in ("CupStackingRecoveryStateMachine", "CupStackingPromptStateMachine"))
+    assert all(success for result in (v3, v4) for _, success in result.values())
+    assert v3[0.0][0] < 120 and v3[0.006][0] == cap  # 6 mm is outside the 5 mm of v3
+    assert v4[0.0][0] <= v3[0.0][0] and v4[0.006][0] <= v3[0.0][0] + 5
+    assert v4[0.012][0] == cap  # more than 1 cm too low is still an error
+
+
+def test_prompt_controller_still_centers_the_cup(sm):
+    controller, _ = make(sm, "CupStackingPromptStateMachine")
+    tolerance = controller.PHASE_LIMITS[controller._CARRY][2]
+    error = controller._carry_error(torch.tensor([[0.006, 0.0, 0.0], [0.003, 0.004, 0.0], [0.0, 0.0, -0.009], [0.0, 0.0, 0.011]]))
+    assert (error <= tolerance + 1e-6).tolist() == [False, True, True, False]
+
+
+def test_a_skipped_attempt_keeps_its_displacements(sm):
+    """cp_tools/replay_attempts.py skips attempts and tells the controller the number of the one that runs."""
+    def shifts(numbers, name):
+        controller, env = make(sm, name)
+        out = []
+        for number in numbers:
+            env.displacements.clear()
+            if number:
+                env.attempt_number = number
+            torch.manual_seed(0)
+            run(sm, controller, env, (8.85, 6.52), (9.1, 6.45))
+            out.append([after - before for _, before, after in env.displacements])
+        return out
+
+    recorded = shifts([None] * 3, "CupStackingRecoveryStateMachine")
+    (again,) = shifts([3], "CupStackingPromptStateMachine")
+    assert len(again) == len(recorded[2]) and all(torch.equal(a, b) for a, b in zip(again, recorded[2]))
+    assert not torch.allclose(again[0], recorded[0][0])

@@ -68,6 +68,7 @@ from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorder
 
 from simulator.datagen.state_machine.cup_stacking import (
     CupStackingPlaceStateMachine,
+    CupStackingPromptStateMachine,
     CupStackingRecoveryStateMachine,
     CupStackingStateMachine,
     CupStackingStrictStateMachine,
@@ -86,6 +87,8 @@ TASK_REGISTRY = {
     "HCIS-CupStacking-SingleArm-v2": (CupStackingPlaceStateMachine, "keyboard"),
     # Iteration-4 variant: the v2 controller, whose hand is displaced at random times before the grasp and shows the correction.
     "HCIS-CupStacking-SingleArm-v3": (CupStackingRecoveryStateMachine, "keyboard"),
+    # The v3 controller without its standstill above the pink cup.
+    "HCIS-CupStacking-SingleArm-v4": (CupStackingPromptStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
 }

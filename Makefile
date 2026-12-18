@@ -85,6 +85,7 @@ test:
 		tests/test_image_augmentation_and_object_property.py \
 		tests/test_relative_position.py \
 		tests/test_audit_cup_stacking.py \
+		tests/test_replay_attempts.py \
 		tests/test_cup_stacking_controllers.py \
 		tests/test_episode_buffers.py
 

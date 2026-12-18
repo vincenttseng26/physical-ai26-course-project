@@ -12,15 +12,16 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 | `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
 | same file | `CupStackingPlaceStateMachine`, used by task `HCIS-CupStacking-SingleArm-v2` only (v2 is the v1 environment). It carries until the cup itself is above the pink cup and at rest, lowers until contact, opens the gripper with the hand at rest, and only then moves up. |
 | same file | `CupStackingRecoveryStateMachine`, used by task `HCIS-CupStacking-SingleArm-v3` only (v3 is the v1 environment). The v2 controller, whose demonstrations also show how to correct: the hand is displaced by up to 3 cm at random times before the grasp, and only the way back is in the recorded actions. The arm rests during the 5 steps that the recorder drops, so a demonstration starts at rest as a rollout does. The gripper closes 5 steps after the hand has reached the grasp point, however long the way there was. |
-| `tests/test_cup_stacking_controllers.py` | Runs the three controllers on a kinematic arm, without the simulator. |
-| `scripts/datagen/generate.py` | Registers v1, v2 and v3 with their state machines. |
+| same file | `CupStackingPromptStateMachine`, used by task `HCIS-CupStacking-SingleArm-v4` only (v4 is the v1 environment). The v3 controller without its standstill above the pink cup. |
+| `tests/test_cup_stacking_controllers.py` | Runs our four controllers on a kinematic arm, without the simulator. |
+| `scripts/datagen/generate.py` | Registers v1 to v4 with their state machines. |
 | `my_specs/cup_stacking/*.ttl` | Our requirements: object position, lighting and wording over the evaluation distribution, and the position of the two cups relative to each other. |
 | `packages/data_verification/src/data_verification/axes/relative_position/` | A fourth verification axis: episodes per cell of the offset between two objects. The provided position axis checks each object on its own. Guide: [Relative Position](../docs/relative_position.md); templates: `specs/<task>/relative_position.ttl`; tests: `tests/test_relative_position.py`. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term and, with `--max-stop`, how long the gripper holds the lifted cup still. Reads the parquet files only. Tests: `tests/test_audit_cup_stacking.py`. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
 | `cp_tools/analysis/` | Scripts behind the report's tables and figures: coverage of the datasets, success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
 | `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
-| `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, with video, also the failed ones that the recorder does not save. |
+| `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, also the failed ones that the recorder does not save: to film them, or to record them anew. Tests: `tests/test_replay_attempts.py`. |
 | `cp_tools/eval/cup_stacking_range_eval.py` | Range test: the public evaluation with cup offsets of ±15 cm instead of ±10 cm, to see how far a policy works outside its training range (±11 cm). |
 | `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
 
@@ -30,7 +31,7 @@ difference of 8 to 10 cm.
 
 The second rule comes from the evaluation of iteration 3. Our placing phases wait above the pink cup until the blue cup is
 within 5 mm of its target. For some cup positions the arm settles 6 to 7 mm away, and the demonstration stands still for 1
-to 2.5 s. The policy learned this: in two of 100 rollouts it held the cup there until the time-out. All other demonstrations
+to 2.4 s. The policy learned this: in two of 100 rollouts it held the cup there until the time-out. All other demonstrations
 of iterations 1 to 4 stop for at most 16 frames, these for at least 60, so any limit in between gives the same result. We
 apply it to iteration 4; iterations 1 to 3 were trained without it.
 
@@ -97,6 +98,16 @@ record HCIS-CupStacking-SingleArm-v2 1 40  5 cupstack_it3_place_c
 record HCIS-CupStacking-SingleArm-v3 1 80  3 cupstack_it4_recover_a
 record HCIS-CupStacking-SingleArm-v3 1 80  4 cupstack_it4_recover_b
 record HCIS-CupStacking-SingleArm-v3 1 40  5 cupstack_it4_recover_c
+# The audit in step 2 rejects 14 of these episodes, because the cup stands still in them, and leaves one pink-cup cell an episode
+# short. The same 14 attempts again, with a controller that does not wait: same start states, same displacements
+again() {  # seed, attempts, dataset name
+    REPLAY_ATTEMPTS="$2" python cp_tools/replay_attempts.py --task HCIS-CupStacking-SingleArm-v4 --num_envs 1 --seed "$1" \
+        --device cuda --enable_cameras --headless --record --use_lerobot_recorder \
+        --lerobot_dataset_repo_id "${HF_USER}/$3" --step_hz 1000
+}
+again 3 32,37,44,79            cupstack_it4_again_a
+again 4 3,6,24,33,36,39,45,67  cupstack_it4_again_b
+again 5 18,40                  cupstack_it4_again_c
 # Not for training: start states that no iteration has seen, for the offline test in step 6
 record HCIS-CupStacking-SingleArm-v1 1 20 101 cupstack_v1_smoke2
 ```
@@ -118,8 +129,7 @@ With `--task HCIS-CupStacking-SingleArm-v2`, the same command runs the v2 contro
 start states. This is how we found and checked the change in v2: v1 failed in all 12 attempts that had
 failed in the recording, v2 succeeded in all 12.
 
-The displacements of v3 follow from the seed and the number of the attempt since the program started. To see them again in
-a replay, replay all attempts from the first one on, for example `REPLAY_ATTEMPTS=1,2,3`.
+The displacements of v3 and v4 follow from the same two numbers, so a replay repeats them as well.
 
 Because the start states follow from the seed, the coverage of a recording can be computed before making it.
 This ranks candidate seeds by the number of attempts after which every cell has its minimum (general shell,
@@ -138,7 +148,8 @@ We wrote it after iteration 3 had been recorded; the seeds above were not chosen
 cp_tools/qc_dataset.sh cupstack_it1 cupstack_it1_default cupstack_it1_default_b
 cp_tools/qc_dataset.sh cupstack_it2 cupstack_it2_wide_a cupstack_it2_wide_b
 cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b cupstack_it3_place_c
-MAX_STOP=30 cp_tools/qc_dataset.sh cupstack_it4 cupstack_it4_recover_a cupstack_it4_recover_b cupstack_it4_recover_c
+MAX_STOP=30 cp_tools/qc_dataset.sh cupstack_it4 cupstack_it4_recover_a cupstack_it4_recover_b cupstack_it4_recover_c \
+    cupstack_it4_again_a cupstack_it4_again_b cupstack_it4_again_c
 ```
 
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
@@ -250,7 +261,7 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed in the original repository, and 182 passed and 1 failed
+- `make test` reports 135 passed and 1 failed in the original repository, and 196 passed and 1 failed
   with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
   looks for a source line that `scripts/rollout.py` no longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as

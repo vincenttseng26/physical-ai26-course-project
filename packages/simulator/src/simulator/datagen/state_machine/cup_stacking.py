@@ -588,7 +588,7 @@ class CupStackingPlaceStateMachine(CupStackingStrictStateMachine):
             cup_error = pink_cup_pos_w - blue_cup_pos_w
             if self._event == self._CARRY:
                 cup_error[:, 2] += self.CARRY_HEIGHT
-                err = torch.linalg.norm(cup_error, dim=-1)
+                err = self._carry_error(cup_error)
             else:
                 err = -(cup_error[:, 2] + self.STACKED_HEIGHT)  # how far the cup still is above the stacked height
                 cup_error[:, 2] += self.STACKED_HEIGHT - self.PRESS
@@ -606,6 +606,10 @@ class CupStackingPlaceStateMachine(CupStackingStrictStateMachine):
         return self._joint_position_franka_action(
             env, target_pos_w, target_quat_w, _constant_gripper(env.num_envs, env.device, gripper)
         )
+
+    def _carry_error(self, cup_error: torch.Tensor) -> torch.Tensor:
+        """What has to fall below the tolerance of the carry phase: the distance of the cup to its target."""
+        return torch.linalg.norm(cup_error, dim=-1)
 
     def _error_at_rest(self, err: torch.Tensor, blue_cup_pos_w: torch.Tensor) -> float:
         """Largest error over the envs; infinite while a cup still moves, so that the phase goes on."""
@@ -666,6 +670,7 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
 
     def __init__(self) -> None:
         super().__init__()
+        self._env = None
         self._seed: int = 0
         self._attempt: int = 0
         self._rng = torch.Generator()
@@ -678,6 +683,7 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
 
     def setup(self, env) -> None:
         super().setup(env)
+        self._env = env
         self._seed = int(env.cfg.seed or 0)
 
     def get_action(self, env) -> torch.Tensor:
@@ -744,7 +750,9 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
 
     def reset(self) -> None:
         super().reset()
-        self._attempt += 1  # 1 for the first attempt of a recording, as in its "[Data Usage]" lines
+        # 1 for the first attempt of a recording, as in its "[Data Usage]" lines. cp_tools/replay_attempts.py skips attempts
+        # and sets the number itself.
+        self._attempt = getattr(self._env, "attempt_number", self._attempt + 1)
         self._rng.manual_seed(1_000_003 * self._seed + self._attempt)
         self._rest_joint_target = None
         self._rest_steps_left = self.REST_STEPS
@@ -752,3 +760,23 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
         self._next_shift = self._draw_interval()
         self._shifts = 0
         self._arrived = 0
+
+
+class CupStackingPromptStateMachine(CupStackingRecoveryStateMachine):
+    """The v3 controller without its standstill above the pink cup (task v4).
+
+    In v2 and v3, carrying ends when the blue cup is at rest within 5 mm of its target. For some positions of the pink
+    cup the arm settles 6 to 7 mm away, almost only too low, and the cup hung still for 1 to 2.4 s until it had crept
+    into the 5 mm: in 14 of the 198 episodes that v3 recorded. The policy of iteration 3, trained on demonstrations
+    with the same phase, learned to wait there. cp_tools/audit_cup_stacking.py rejects such episodes.
+
+    This class accepts a cup that rests up to 1 cm too low or too high; the next phase lowers it anyway. The rest,
+    including the random draws, is the same as in v3, so cp_tools/replay_attempts.py can record a rejected attempt
+    again from the same start state and with the same displacements.
+    """
+
+    CARRY_HEIGHT_TOLERANCE = 0.010  # m; sideways, the tolerance in PHASE_LIMITS applies
+
+    def _carry_error(self, cup_error: torch.Tensor) -> torch.Tensor:
+        sideways, height = torch.linalg.norm(cup_error[:, :2], dim=-1), cup_error[:, 2].abs()
+        return torch.maximum(sideways, height * self.PHASE_LIMITS[self._CARRY][2] / self.CARRY_HEIGHT_TOLERANCE)

@@ -25,9 +25,13 @@ WIDTH, HEIGHT = 64, 48  # one camera
 
 
 def make(lift: bool = True) -> dict[str, np.ndarray]:
-    """200 steps: above the cup at 50, closes at 60, lifts from 80, over the pink cup (0.2 m away) at 180."""
+    """200 steps: above the cup at 50, closes at 60, lifts from 80, over the pink cup (0.2 m away) at 180.
+
+    As in the simulator, the cup starts 3 cm above the table and falls onto it within the first steps.
+    """
     t = 200
     blue = np.tile([8.9, 6.5, TABLE], (t, 1))
+    blue[:5, 2] = TABLE + np.linspace(0.033, 0.011, 5)
     hand = np.tile([8.7, 6.5, TABLE + 0.4], (t, 1))
     hand[50:, 0] = 8.9
     act = np.ones((t, 8))

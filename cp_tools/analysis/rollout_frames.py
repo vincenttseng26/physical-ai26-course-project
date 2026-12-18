@@ -26,6 +26,7 @@ FRAME_STRIDE = 2  # rollout_record.py writes one video frame every 2 control ste
 REACH_XY = 0.03
 OFF_TABLE = 0.01
 LIFT = 0.05
+SETTLED = 60  # steps within which the cup has come to rest on the table
 
 
 def first(mask: np.ndarray) -> int | None:
@@ -36,7 +37,8 @@ def moments(trace) -> dict[str, int | None]:
     """Control step of each named moment, or None if it does not happen."""
     blue, pink, hand = (np.asarray(trace[k], dtype=float) for k in ("blue_cup", "pink_cup", "hand"))
     is_open = np.asarray(trace["action"])[:, 7] >= 0
-    height = blue[:, 2] - np.median(blue[: min(30, len(blue)), 2])
+    height = blue[:, 2] - blue[:SETTLED, 2].min()
+    height[: first(height < OFF_TABLE)] = 0  # after the reset the cup falls the last centimetres onto the table
     to_pink = np.linalg.norm(blue[:, :2] - pink[:, :2], axis=1)
     above = np.linalg.norm(hand[:, :2] - blue[:, :2], axis=1) <= REACH_XY
     return {

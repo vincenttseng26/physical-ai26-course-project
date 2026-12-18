@@ -11,7 +11,7 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 | `packages/simulator/src/simulator/tasks/cup_stacking/cup_stacking_wide_env_cfg.py` | Recording task `HCIS-CupStacking-SingleArm-v1`: same scene as v0, but cup positions, lighting and wording are randomized over the evaluation ranges plus a small margin. |
 | `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
 | same file | `CupStackingPlaceStateMachine`, used by task `HCIS-CupStacking-SingleArm-v2` only (v2 is the v1 environment). It carries until the cup itself is above the pink cup and at rest, lowers until contact, opens the gripper with the hand at rest, and only then moves up. |
-| same file | `CupStackingRecoveryStateMachine`, used by task `HCIS-CupStacking-SingleArm-v3` only (v3 is the v1 environment). The v2 controller, whose demonstrations also show how to correct: the hand is displaced by up to 3 cm at random times before the grasp, and only the way back is in the recorded actions. The arm rests during the 5 steps that the recorder drops, so a demonstration starts at rest as a rollout does. |
+| same file | `CupStackingRecoveryStateMachine`, used by task `HCIS-CupStacking-SingleArm-v3` only (v3 is the v1 environment). The v2 controller, whose demonstrations also show how to correct: the hand is displaced by up to 3 cm at random times before the grasp, and only the way back is in the recorded actions. The arm rests during the 5 steps that the recorder drops, so a demonstration starts at rest as a rollout does. The gripper closes 5 steps after the hand has reached the grasp point, however long the way there was. |
 | `tests/test_cup_stacking_controllers.py` | Runs the three controllers on a kinematic arm, without the simulator. |
 | `scripts/datagen/generate.py` | Registers v1, v2 and v3 with their state machines. |
 | `my_specs/cup_stacking/*.ttl` | Our requirements: object position, lighting and wording over the evaluation distribution, and the position of the two cups relative to each other. |
@@ -87,6 +87,12 @@ record HCIS-CupStacking-SingleArm-v1 1 80  4 cupstack_it2_wide_b
 record HCIS-CupStacking-SingleArm-v2 1 80  3 cupstack_it3_place_a
 record HCIS-CupStacking-SingleArm-v2 1 80  4 cupstack_it3_place_b
 record HCIS-CupStacking-SingleArm-v2 1 40  5 cupstack_it3_place_c
+# Iteration 4: same start states as iteration 3, demonstrations that also show corrections
+record HCIS-CupStacking-SingleArm-v3 1 80  3 cupstack_it4_recover_a
+record HCIS-CupStacking-SingleArm-v3 1 80  4 cupstack_it4_recover_b
+record HCIS-CupStacking-SingleArm-v3 1 40  5 cupstack_it4_recover_c
+# Not for training: start states that no iteration has seen, for the offline test in step 6
+record HCIS-CupStacking-SingleArm-v1 1 20 101 cupstack_v1_smoke2
 ```
 
 `--num_demos` counts attempts, not saved episodes. v1 uses one environment because parallel
@@ -106,6 +112,9 @@ With `--task HCIS-CupStacking-SingleArm-v2`, the same command runs the v2 contro
 start states. This is how we found and checked the change in v2: v1 failed in all 12 attempts that had
 failed in the recording, v2 succeeded in all 12.
 
+The displacements of v3 follow from the seed and the number of the attempt since the program started. To see them again in
+a replay, replay all attempts from the first one on, for example `REPLAY_ATTEMPTS=1,2,3`.
+
 Because the start states follow from the seed, the coverage of a recording can be computed before making it.
 This ranks candidate seeds by the number of attempts after which every cell has its minimum (general shell,
 needs a GPU). It assumes that every attempt is saved, so leave a margin:
@@ -123,6 +132,7 @@ We wrote it after iteration 3 had been recorded; the seeds above were not chosen
 cp_tools/qc_dataset.sh cupstack_it1 cupstack_it1_default cupstack_it1_default_b
 cp_tools/qc_dataset.sh cupstack_it2 cupstack_it2_wide_a cupstack_it2_wide_b
 cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b cupstack_it3_place_c
+cp_tools/qc_dataset.sh cupstack_it4 cupstack_it4_recover_a cupstack_it4_recover_b cupstack_it4_recover_c
 ```
 
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
@@ -141,7 +151,7 @@ Same settings for every iteration; only the dataset changes.
 
 ```bash
 export HF_LEROBOT_HOME="$PWD/datasets"
-NAME=it1   # then it2, it3
+NAME=it1   # then it2, it3, it4
 uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub=false \
     --dataset.repo_id="${HF_USER}/cupstack_${NAME}" --dataset.root="datasets/${HF_USER}/cupstack_${NAME}" \
     --batch_size=8 --steps=100000 --save_freq=20000 --log_freq=200 --seed=1000 \
@@ -204,6 +214,10 @@ python $A/closed_loop.py --policy "Iteration 2" outputs/rollout_record/act_it2 "
 python $A/probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/*0/pretrained_model \
     --datasets "datasets/${HF_USER}/cupstack_it3" --train "datasets/${HF_USER}/cupstack_it2" --out outputs/analysis/probe_it2.json
 python $A/plot_probe.py --probe "Iteration 2" outputs/analysis/probe_it2.json --out outputs/analysis/probe.png
+# the first question again, for every policy on the same start states that none of them was trained on
+python $A/probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/100000/pretrained_model \
+    --datasets "datasets/${HF_USER}/cupstack_v1_smoke2" --train "datasets/${HF_USER}/cupstack_it2" \
+    --out outputs/analysis/probe_new_it2.json
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far
@@ -230,7 +244,7 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed in the original repository, and 168 passed and 1 failed
+- `make test` reports 135 passed and 1 failed in the original repository, and 173 passed and 1 failed
   with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
   looks for a source line that `scripts/rollout.py` no longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as

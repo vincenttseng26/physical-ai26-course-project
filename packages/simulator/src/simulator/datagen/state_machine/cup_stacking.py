@@ -652,6 +652,11 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
     CAMERA_PERIOD = 2  # steps between two camera images; the first observation after a displacement gets a new one
     MIN_SHIFT_HEIGHT = 0.125  # m of the hand above the cup's root (its rim), which leaves the fingertips 2 cm above the rim
     CENTERED = 0.01  # m from the axis of the cup; farther away, the hand does not go down
+    # The gripper closes this many steps after the hand has come within 5 mm of the grasp point. In v1 and v2 the same 4 to 5
+    # steps follow from the 40-step minimum of the approach. A displacement makes the descent longer than that minimum, and
+    # a gripper that closes on arrival grasps the cup 5 mm higher: the cup was held 3 degrees askew and bounced off
+    # the pink cup (3 of the 8 attempts of a first trial).
+    CLOSE_AFTER = 5
 
     # Worst case 1065 steps = 17.8 s, inside the 20 s graded episode.
     PHASE_LIMITS: tuple[tuple[int, int, float | None], ...] = (
@@ -669,6 +674,7 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
         self._steps: int = 0  # since the reset
         self._next_shift: int = 0
         self._shifts: int = 0
+        self._arrived: int = 0  # steps since the hand came within 5 mm of the grasp point
 
     def setup(self, env) -> None:
         super().setup(env)
@@ -683,6 +689,11 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
 
         self._hand_pos_w = self._ee_pos_w(robot).clone()
         actions = super().get_action(env)
+        if self._event == self._APPROACH:
+            # Counted from the first arrival on: the hand goes on to sink, and leaves the 5 mm again below the grasp point.
+            if self._arrived > 0 or self._last_err <= self.PHASE_LIMITS[self._APPROACH][2]:
+                self._arrived += 1
+            self._last_err = 0.0 if self._arrived >= self.CLOSE_AFTER else math.inf
         # After the action has been computed: it belongs to the observation before the displacement.
         if self._event <= self._APPROACH:
             self._next_shift -= 1
@@ -740,3 +751,4 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
         self._steps = 0
         self._next_shift = self._draw_interval()
         self._shifts = 0
+        self._arrived = 0

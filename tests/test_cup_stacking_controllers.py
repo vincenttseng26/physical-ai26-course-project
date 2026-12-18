@@ -102,6 +102,7 @@ class FakeEnv:
 
         self.scene = Scene(robot=self.robot, **cups)
         self.displacements = []  # hand position before and after each one
+        self.momentum = 0.0  # share of its speed that the arm keeps; above 0 it overshoots
 
     def _jacobians(self):
         full = torch.zeros(1, 1, 6, 9)
@@ -126,6 +127,7 @@ class FakeEnv:
         self._set(torch.tensor(REST))
         self.blue, self.pink = torch.tensor([*blue, TABLE_Z]), torch.tensor([*pink, TABLE_Z])
         self.held, self.closed, self.steps, self.touched = None, 0, 0, False
+        self.velocity = torch.zeros(7)
         self._place()
 
     def _place(self):
@@ -134,7 +136,8 @@ class FakeEnv:
 
     def step(self, action):
         self.steps += 1
-        self._set(self.q + LAG * (action[0, :7] - self.q))
+        self.velocity = self.momentum * self.velocity + (1 - self.momentum) * LAG * (action[0, :7] - self.q)
+        self._set(self.q + self.velocity)
         off_axis = float(torch.linalg.norm(self.hand[:2] - self.blue[:2]))
         floor = self.pink[2] + STACKED if torch.linalg.norm(self.blue[:2] - self.pink[:2]) < 0.04 else torch.tensor(TABLE_Z)
         if action[0, 7] < 0:
@@ -247,6 +250,48 @@ def test_recovery_goes_down_only_when_centered(sm):
             env.step(controller.get_action(env))
             controller.advance()
             assert float(env.hand[2]) > height - 0.004
+
+
+def approaches(sm, name, momentum, displace=False, close_after=None):
+    """Per attempt: step of the approach at which the hand arrives within 5 mm, last step of the approach, and for how many
+    steps after the arrival the hand was farther away again; then the height of the hand when the gripper closes (mm)."""
+    controller, env = make(sm, name)
+    env.momentum = momentum
+    if close_after:
+        controller.CLOSE_AFTER = close_after
+    out = []
+    for blue, pink in starts(6, seed=2):
+        env.reset(blue, pink)
+        controller.reset()
+        grasp_point, near = torch.tensor([*blue, TABLE_Z + 0.08]), []
+        while controller._event < 2:
+            if controller._event == 1:
+                if displace and controller._step_count == 0:
+                    controller._next_shift = 1
+                near.append(float(torch.linalg.norm(env.hand - grasp_point)) <= 0.005)
+            env.step(controller.get_action(env))
+            controller.advance()
+        arrival = near.index(True) + 1
+        out.append((arrival, len(near), near[arrival:].count(False), 1000 * (float(env.hand[2]) - TABLE_Z)))
+    return [list(column) for column in zip(*out)]
+
+
+# With momentum 0.9 the hand overshoots the grasp point, as in the simulator. With a long delay it leaves the 5 mm again
+# before the gripper closes, which must not restart the count.
+@pytest.mark.parametrize(("momentum", "close_after"), [(0.0, 5), (0.9, 5), (0.9, 15)])
+def test_recovery_closes_the_gripper_a_fixed_time_after_the_arrival(sm, momentum, close_after):
+    arrival, last, away_again, _ = approaches(sm, "CupStackingRecoveryStateMachine", momentum, True, close_after)
+    assert last == [max(40, n + close_after - 1) for n in arrival]
+    assert max(last) > 40  # not only the minimum of the phase
+    assert (max(away_again) > 0) == (close_after == 15)
+
+
+@pytest.mark.parametrize("momentum", [0.0, 0.9])
+def test_recovery_closes_the_gripper_as_low_as_v2_does(sm, momentum):
+    """Also after a displacement during the approach, which makes the descent longer than the 40 steps of v2."""
+    v2 = approaches(sm, "CupStackingPlaceStateMachine", momentum)[3]
+    v3 = approaches(sm, "CupStackingRecoveryStateMachine", momentum, displace=True)[3]
+    assert min(v2) - 2.0 < min(v3) and max(v3) < max(v2) + 1.0
 
 
 def test_recovery_actions_lead_back_to_the_cup(sm):

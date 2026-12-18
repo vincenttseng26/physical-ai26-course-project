@@ -4,6 +4,21 @@ Everything our group added on top of the course repository for the Entry Level, 
 reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
 `eval/`, and the robot's joint damping and stiffness are unchanged.
 
+## Results
+
+Every row is one ACT policy, trained for 100,000 steps on that iteration's dataset with the same settings. We evaluate its
+last checkpoint on the same start states.
+
+| Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Range test (±15 cm) |
+|---|---|---|---|---|
+| 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | |
+| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | 23/50 |
+| 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 25/50 |
+| 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 28/50 |
+
+In brackets: 95 % Wilson interval. The policies are compared episode by episode (exact McNemar test): from 1 to 2, p < 0.001;
+from 2 to 3, p = 0.029; from 3 to 4, p = 0.21; from 2 to 4, p < 0.001.
+
 ## What was added
 
 | Path | Purpose |

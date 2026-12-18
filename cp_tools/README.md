@@ -246,13 +246,17 @@ D="datasets/${HF_USER}"
 python $A/attempt_starts.py --out outputs/analysis/recording \
     --recording "iteration 2" "3:80:$D/cupstack_it2_wide_a" "4:80:$D/cupstack_it2_wide_b" \
     --recording "iteration 3" "3:80:$D/cupstack_it3_place_a" "4:80:$D/cupstack_it3_place_b" \
-                              "5:40:$D/cupstack_it3_place_c"
+                              "5:40:$D/cupstack_it3_place_c" \
+    --recording "iteration 4" "3:80:$D/cupstack_it4_recover_a" "4:80:$D/cupstack_it4_recover_b" \
+                              "5:40:$D/cupstack_it4_recover_c"
 # failed recordings and failed rollouts by the position of the pink cup relative to the blue cup
 python $A/relative_position.py --out outputs/analysis/relative_position.png \
     --panel "Iteration 2: recording" outputs/analysis/recording/attempts_iteration_2.csv \
     --panel "Iteration 2: evaluation" outputs/analysis/failure_modes_it2.csv \
     --panel "Iteration 3: recording" outputs/analysis/recording/attempts_iteration_3.csv \
-    --panel "Iteration 3: evaluation" outputs/analysis/failure_modes_it3.csv
+    --panel "Iteration 3: evaluation" outputs/analysis/failure_modes_it3.csv \
+    --panel "Iteration 4: recording" outputs/analysis/recording/attempts_iteration_4.csv \
+    --panel "Iteration 4: evaluation" outputs/analysis/failure_modes_it4.csv
 # four stills (reach, grasp, transport, place) of one recorded episode
 python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outputs/analysis/stills
 ```

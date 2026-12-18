@@ -23,6 +23,7 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 | `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, also the failed ones that the recorder does not save: to film them, or to record them anew. Tests: `tests/test_replay_attempts.py`. |
 | `cp_tools/eval/cup_stacking_range_eval.py` | Range test: the public evaluation with cup offsets of ±15 cm instead of ±10 cm, to see how far a policy works outside its training range (±11 cm). |
+| `cp_tools/eval/cup_stacking_one_axis_eval.py` | One-axis test: the public evaluation, but only the cup positions or only the lighting leave the range of iteration 1's recording, to see which of the two its policy fails on. |
 | `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
 
 The audit exists because the provided v0 state machine accepts an episode when the blue cup is within
@@ -198,6 +199,11 @@ policy, so two rollouts can be compared episode by episode.
 Range test: the same command with `--task=cp_tools/eval/cup_stacking_range_eval.py` and another
 `ROLLOUT_RECORD_DIR`. Episode *i* keeps the lighting and wording of the public evaluation; its cup
 offsets are 1.5 times as large.
+
+One-axis test of iteration 1: the same command with `--task=cp_tools/eval/cup_stacking_one_axis_eval.py` and
+`EVAL_SHIFT=positions` or `EVAL_SHIFT=lighting` in the environment, 50 episodes each. Together with the public evaluation
+(both leave the recorded range) and a rollout of the recording task itself (`--task=HCIS-CupStacking-SingleArm-v0`,
+neither does) this gives all four combinations.
 
 ### 5. Compare a rollout with its training dataset
 

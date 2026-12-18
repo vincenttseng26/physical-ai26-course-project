@@ -16,7 +16,7 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 | `scripts/datagen/generate.py` | Registers v1, v2 and v3 with their state machines. |
 | `my_specs/cup_stacking/*.ttl` | Our requirements: object position, lighting and wording over the evaluation distribution, and the position of the two cups relative to each other. |
 | `packages/data_verification/src/data_verification/axes/relative_position/` | A fourth verification axis: episodes per cell of the offset between two objects. The provided position axis checks each object on its own. Guide: [Relative Position](../docs/relative_position.md); templates: `specs/<task>/relative_position.ttl`; tests: `tests/test_relative_position.py`. |
-| `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
+| `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term and, with `--max-stop`, how long the gripper holds the lifted cup still. Reads the parquet files only. Tests: `tests/test_audit_cup_stacking.py`. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
 | `cp_tools/analysis/` | Scripts behind the report's tables and figures: coverage of the datasets, success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
 | `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
@@ -27,6 +27,12 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 The audit exists because the provided v0 state machine accepts an episode when the blue cup is within
 5 cm of the pink cup in x and y, without a height check. The graded term requires 2 cm and a height
 difference of 8 to 10 cm.
+
+The second rule comes from the evaluation of iteration 3. Our placing phases wait above the pink cup until the blue cup is
+within 5 mm of its target. For some cup positions the arm settles 6 to 7 mm away, and the demonstration stands still for 1
+to 2.5 s. The policy learned this: in two of 100 rollouts it held the cup there until the time-out. All other demonstrations
+of iterations 1 to 4 stop for at most 16 frames, these for at least 60, so any limit in between gives the same result. We
+apply it to iteration 4; iterations 1 to 3 were trained without it.
 
 ## Setup
 
@@ -132,7 +138,7 @@ We wrote it after iteration 3 had been recorded; the seeds above were not chosen
 cp_tools/qc_dataset.sh cupstack_it1 cupstack_it1_default cupstack_it1_default_b
 cp_tools/qc_dataset.sh cupstack_it2 cupstack_it2_wide_a cupstack_it2_wide_b
 cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b cupstack_it3_place_c
-cp_tools/qc_dataset.sh cupstack_it4 cupstack_it4_recover_a cupstack_it4_recover_b cupstack_it4_recover_c
+MAX_STOP=30 cp_tools/qc_dataset.sh cupstack_it4 cupstack_it4_recover_a cupstack_it4_recover_b cupstack_it4_recover_c
 ```
 
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
@@ -244,7 +250,7 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed in the original repository, and 173 passed and 1 failed
+- `make test` reports 135 passed and 1 failed in the original repository, and 182 passed and 1 failed
   with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
   looks for a source line that `scripts/rollout.py` no longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as

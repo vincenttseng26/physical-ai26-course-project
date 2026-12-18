@@ -7,7 +7,8 @@
 #   1. merge the raw recordings (datasets/$HF_USER/<raw_name>) into datasets/$HF_USER/<out_name>_raw
 #      (a single raw recording is copied instead of merged);
 #   2. audit every episode's final frame against the graded success term
-#      (cp_tools/audit_cup_stacking.py) and write the result next to the dataset;
+#      (cp_tools/audit_cup_stacking.py) and write the result to outputs/qc/<out_name>; with MAX_STOP=<frames>
+#      in the environment, also reject episodes in which the lifted cup stands still for longer;
 #   3. delete the failing episodes into datasets/$HF_USER/<out_name> (or copy if none fail);
 #   4. ingest the result into stores/<out_name> and verify it against all four specs.
 #
@@ -27,6 +28,7 @@ cd "${ROOT}"
 export HF_LEROBOT_HOME="${ROOT}/datasets"
 DS="${HF_LEROBOT_HOME}/${HF_USER}"
 LOGDIR="${ROOT}/outputs/qc/${OUT}"
+AUDIT=(uv run python cp_tools/audit_cup_stacking.py ${MAX_STOP:+--max-stop "${MAX_STOP}"})
 
 for name in "$@"; do
     [ -f "${DS}/${name}/meta/info.json" ] || { echo "missing dataset ${DS}/${name}" >&2; exit 1; }
@@ -46,8 +48,8 @@ else
         --operation.type merge --operation.repo_ids "[${ids}]" 2>&1 | tee "${LOGDIR}/merge.log"
 fi
 
-echo "== 2. audit against the graded success term"
-uv run python cp_tools/audit_cup_stacking.py "${DS}/${OUT}_raw" --json "${LOGDIR}/audit.json" \
+echo "== 2. audit against the graded success term${MAX_STOP:+, stops of more than ${MAX_STOP} frames}"
+"${AUDIT[@]}" "${DS}/${OUT}_raw" --json "${LOGDIR}/audit.json" \
     | tee "${LOGDIR}/audit.txt"
 failing="$(uv run python -c "import json,sys; print(json.load(open(sys.argv[1]))['failing'])" "${LOGDIR}/audit.json")"
 
@@ -60,7 +62,7 @@ else
     uv run lerobot-edit-dataset --repo_id "${HF_USER}/${OUT}_raw" --new_repo_id "${HF_USER}/${OUT}" \
         --operation.type delete_episodes --operation.episode_indices "${failing}" 2>&1 | tee "${LOGDIR}/delete.log"
 fi
-uv run python cp_tools/audit_cup_stacking.py "${DS}/${OUT}" --json "${LOGDIR}/audit_final.json" \
+"${AUDIT[@]}" "${DS}/${OUT}" --json "${LOGDIR}/audit_final.json" \
     | tee "${LOGDIR}/audit_final.txt"
 
 echo "== 4. ingest + verify (${SPECS_DIR})"

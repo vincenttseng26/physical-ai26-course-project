@@ -9,3 +9,13 @@ gym.register(
         "env_cfg_entry_point": f"{__name__}.cup_stacking_env_cfg:CupStackingEnvCfg",
     },
 )
+
+# Iteration-2 recording variant: randomization covers eval/cup_stacking_eval.py; v0 is unchanged.
+gym.register(
+    id="HCIS-CupStacking-SingleArm-v1",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.cup_stacking_wide_env_cfg:CupStackingWideEnvCfg",
+    },
+)

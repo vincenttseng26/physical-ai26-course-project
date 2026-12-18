@@ -50,6 +50,11 @@ _GRIPPER_DOWN_YAW_OFFSET_RANGE = (-0.15, 0.15)
 _SUCCESS_X_RANGE = (-0.05, 0.05)
 _SUCCESS_Y_RANGE = (-0.05, 0.05)
 
+# Strict check (CupStackingStrictStateMachine): the task/eval `success` termination, blue_cup_on_top_pink_cup.
+# Used only when the task's TerminationsCfg cannot be read; must match eval/cup_stacking_eval.py.
+_STRICT_XY_TOLERANCE = 0.02
+_STRICT_Z_RANGE = (0.08, 0.10)
+
 _FRANKA_REST_JOINT_POS = {
     "panda_joint1": 0.0,
     "panda_joint2": -math.pi / 4.0,
@@ -89,6 +94,26 @@ def _find_body_index(robot, body_name: str) -> int:
 
     return -1
 
+
+def _task_success_thresholds(env) -> tuple[float, tuple[float, float]]:
+    """(xy_tolerance, z_range) of the task's own ``success`` termination.
+
+    scripts/datagen/generate.py replaces ``env.cfg.terminations.success`` before the env is built, so the
+    live cfg no longer has the task's parameters. A fresh instance of the task's TerminationsCfg class still
+    does. Falls back to the module constants (eval values) when it cannot be read.
+    """
+    candidates = [getattr(getattr(env.cfg, "terminations", None), "success", None)]
+    try:
+        candidates.append(type(env.cfg.terminations)().success)
+    except Exception:  # noqa: BLE001 - any failure means "use the constants"
+        pass
+    for term in candidates:
+        params = getattr(term, "params", None) or {}
+        if "xy_tolerance" in params and "z_range" in params:
+            z_low, z_high = params["z_range"]
+            return float(params["xy_tolerance"]), (float(z_low), float(z_high))
+    return _STRICT_XY_TOLERANCE, _STRICT_Z_RANGE
+
 # ---------------------------------------------------------------------------
 # State machine
 # ---------------------------------------------------------------------------
@@ -109,8 +134,13 @@ class CupStackingStateMachine(StateMachineBase):
     """
 
     MAX_STEPS: int = 720
+    # False: v0 check, blue cup within 5 cm of the pink cup in x and y (no height check).
+    # True: the task's own success term (xy tolerance and z range), see CupStackingStrictStateMachine.
+    STRICT_SUCCESS: bool = False
 
     def __init__(self) -> None:
+        self._strict_xy_tolerance: float = _STRICT_XY_TOLERANCE
+        self._strict_z_range: tuple[float, float] = _STRICT_Z_RANGE
         self._step_count: int = 0
         self._episode_done: bool = False
         self._ee_body_idx: int = -1
@@ -176,10 +206,25 @@ class CupStackingStateMachine(StateMachineBase):
         env.scene.update(dt=env.physics_dt)
         self._rest_ee_pos_w = self._ee_pos_w(robot).clone()
 
+        if self.STRICT_SUCCESS:
+            self._strict_xy_tolerance, self._strict_z_range = _task_success_thresholds(env)
+            print(
+                f"[CupStackingStateMachine] strict success: |dx|,|dy| <= {self._strict_xy_tolerance}, "
+                f"dz in {self._strict_z_range}"
+            )
+
     def success_mask(self, env) -> torch.Tensor:
         """(num_envs,) bool: which envs have the blue cup centered over and above the pink cup."""
         blue_cup_pos = env.scene[_BLUE_CUP_NAME].data.root_pos_w - env.scene.env_origins
         pink_cup_pos = env.scene[_PINK_CUP_NAME].data.root_pos_w - env.scene.env_origins
+
+        if self.STRICT_SUCCESS:
+            # Same test as blue_cup_on_top_pink_cup (the task and eval success termination).
+            offset = blue_cup_pos - pink_cup_pos
+            done = torch.all(torch.abs(offset[:, :2]) <= self._strict_xy_tolerance, dim=1)
+            done = torch.logical_and(done, offset[:, 2] >= self._strict_z_range[0])
+            done = torch.logical_and(done, offset[:, 2] <= self._strict_z_range[1])
+            return done
 
         done = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
         done = torch.logical_and(done, blue_cup_pos[:, 0] < pink_cup_pos[:, 0] + _SUCCESS_X_RANGE[1])
@@ -225,6 +270,9 @@ class CupStackingStateMachine(StateMachineBase):
         else:
             target_pos_w, gripper_cmd = self._phase_lift_away(pink_cup_pos_w, num_envs, device)
 
+        # Kept for subclasses that end a phase on convergence (CupStackingStrictStateMachine);
+        # storing it does not change the action.
+        self._last_target_pos_w = target_pos_w
         return self._joint_position_franka_action(env, target_pos_w, target_quat_w, gripper_cmd)
 
     def _phase_move_above_target(self, blue_cup_pos_w, num_envs, device):
@@ -410,3 +458,76 @@ class CupStackingStateMachine(StateMachineBase):
     @property
     def step_count(self) -> int:
         return self._step_count
+
+
+class CupStackingStrictStateMachine(CupStackingStateMachine):
+    """Cup stacking state machine whose success check is the task's own success term.
+
+    Keeps an episode only when the blue cup is within the termination's ``xy_tolerance`` of the pink cup in
+    x and y and its root is ``z_range`` above the pink cup's root (0.02 m, 0.08-0.10 m, as in
+    eval/cup_stacking_eval.py).
+
+    Phase timing differs from ``CupStackingStateMachine`` (v0 keeps its fixed timeline). With the
+    wider v1 placement the fixed budgets are too short: no saved v0 episode has a rest-to-grasp
+    distance above ~0.51 m, and in a 16-attempt v1 smoke run every saved episode had the blue cup in
+    the near half of its box. Phases whose hand target is fixed in the world (0 hover above blue,
+    1 approach to the grasp pose, 4 carry above pink) therefore end as soon as the hand is within a
+    tolerance of the target, after a minimum and before a cap (``PHASE_LIMITS``). This removes the
+    systematic loss of far placements and also removes idle hovering for near placements. Phases
+    whose target moves with the cup (3 lift) or cannot be reached by design (5 lower: the nested
+    cup stops the hand above the release target), and the gripper phases (2, 6), keep v0's fixed
+    durations. Phase 0 keeps v0's 160-step interpolation toward the hover point.
+    """
+
+    STRICT_SUCCESS: bool = True
+
+    # Per phase: (min steps, max steps, convergence tolerance of the hand to the phase target in m,
+    # or None for a fixed duration). Worst case 920 steps = 15.3 s, inside the 20 s graded episode.
+    PHASE_LIMITS: tuple[tuple[int, int, float | None], ...] = (
+        (160, 260, 0.010),  # 0 move above the blue cup (160-step interpolation, then hold until within 1 cm)
+        (40, 160, 0.005),  # 1 approach down to the grasp pose
+        (20, 20, None),  # 2 close the gripper
+        (100, 100, None),  # 3 lift (target rises with the cup)
+        (40, 260, 0.010),  # 4 carry above the pink cup
+        (40, 40, None),  # 5 lower onto the pink cup (target below the nested height, never reached)
+        (80, 80, None),  # 6 open the gripper and move up and away
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        assert len(self.PHASE_LIMITS) == len(self._events_dt)
+        # _events_dt[0] stays 160: it is the interpolation length of phase 0.
+        self._last_err: float | None = None
+        self._phase_steps: list[int] = []
+
+    def get_action(self, env) -> torch.Tensor:
+        actions = super().get_action(env)
+        robot = env.scene["robot"]
+        # Hand-to-target distance before this step, worst env (all envs share one timeline).
+        err = torch.linalg.norm(self._ee_pos_w(robot) - self._last_target_pos_w, dim=-1)
+        self._last_err = float(err.max().item())
+        return actions
+
+    def advance(self) -> None:
+        if self._episode_done:
+            return
+        self._step_count += 1
+        min_steps, max_steps, tol = self.PHASE_LIMITS[self._event]
+        converged = tol is not None and self._last_err is not None and self._last_err <= tol
+        if self._step_count < max_steps and not (self._step_count >= min_steps and converged):
+            return
+        self._phase_steps.append(self._step_count)
+        self._event += 1
+        self._step_count = 0
+        self._last_err = None
+        if self._event >= len(self.PHASE_LIMITS):
+            self._episode_done = True
+            capped = [i for i, (n, (lo, hi, tol)) in enumerate(zip(self._phase_steps, self.PHASE_LIMITS))
+                      if tol is not None and n >= hi]
+            print(f"[CupStackingStrictStateMachine] phase steps {self._phase_steps} "
+                  f"(total {sum(self._phase_steps)}), capped phases {capped}")
+
+    def reset(self) -> None:
+        super().reset()
+        self._last_err = None
+        self._phase_steps = []

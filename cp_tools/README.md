@@ -1,7 +1,7 @@
 # Cup Stacking: additions to the course repository
 
 Everything our group added on top of the course repository for the Entry Level, and the commands that
-reproduce both iterations. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
+reproduce all three iterations. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
 `eval/`, and the robot's joint damping and stiffness are unchanged.
 
 ## What was added
@@ -15,7 +15,7 @@ reproduce both iterations. The provided `HCIS-CupStacking-SingleArm-v0` task, th
 | `my_specs/cup_stacking/*.ttl` | Our requirement for the three axes: object position, lighting, wording. It covers the evaluation distribution. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
-| `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, rollout stills, loss curves. Tests in `tests/`. |
+| `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, with video, also the failed ones that the recorder does not save. |
 | `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
 
@@ -77,9 +77,11 @@ record HCIS-CupStacking-SingleArm-v0 2 80  2 cupstack_it1_default_b
 # Iteration 2: evaluation-covering configuration
 record HCIS-CupStacking-SingleArm-v1 1 80  3 cupstack_it2_wide_a
 record HCIS-CupStacking-SingleArm-v1 1 80  4 cupstack_it2_wide_b
-# Iteration 3: same start states as iteration 2, controller that sets the cup down before letting go
+# Iteration 3: same start states as iteration 2, controller that sets the cup down before letting go;
+# seed 5 adds starts in the two blue-cup cells that iteration 2 left one episode below the minimum
 record HCIS-CupStacking-SingleArm-v2 1 80  3 cupstack_it3_place_a
 record HCIS-CupStacking-SingleArm-v2 1 80  4 cupstack_it3_place_b
+record HCIS-CupStacking-SingleArm-v2 1 40  5 cupstack_it3_place_c
 ```
 
 `--num_demos` counts attempts, not saved episodes. v1 uses one environment because parallel
@@ -104,7 +106,7 @@ failed in the recording, v2 succeeded in all 12.
 ```bash
 cp_tools/qc_dataset.sh cupstack_it1 cupstack_it1_default cupstack_it1_default_b
 cp_tools/qc_dataset.sh cupstack_it2 cupstack_it2_wide_a cupstack_it2_wide_b
-cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b
+cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b cupstack_it3_place_c
 ```
 
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
@@ -164,6 +166,12 @@ python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it
     --dataset "datasets/${HF_USER}/cupstack_it1"
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
+# where the recording controller fails: start positions of all attempts, also the unsaved ones (needs a GPU)
+D="datasets/${HF_USER}"
+python $A/attempt_starts.py --out outputs/analysis/recording \
+    --recording "iteration 2" "3:80:$D/cupstack_it2_wide_a" "4:80:$D/cupstack_it2_wide_b" \
+    --recording "iteration 3" "3:80:$D/cupstack_it3_place_a" "4:80:$D/cupstack_it3_place_b" \
+                              "5:40:$D/cupstack_it3_place_c"
 # four stills (reach, grasp, transport, place) of one recorded episode
 python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outputs/analysis/stills
 ```

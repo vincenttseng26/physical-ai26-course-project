@@ -39,8 +39,8 @@ import pandas as pd  # noqa: E402
 OBJECTS = ("blue_cup", "pink_cup")
 LIGHT = "rect_light"
 COUNTED = ("succeeded", "failed")
-COLOR_SUCCESS = "#2a9d4b"
-COLOR_FAILURE = "#d1495b"
+COLOR_SUCCESS = "#2a78d6"  # blue and red stay apart for colour-blind readers, green and red do not
+COLOR_FAILURE = "#dc3c3d"
 
 
 # ---------------------------------------------------------------- statistics

@@ -68,6 +68,19 @@ def test_a_stop_is_a_cup_slower_than_the_limit(drift, counted):
     assert audit.longest_stop(*episode(40, drift=drift)) == counted
 
 
+def test_a_cup_that_falls_over_later_does_not_count_as_lifted_before():
+    blue, closed = episode(5)
+    blue[-50:, 2] = blue[0, 2] - 0.07  # the root of a cup is its rim, which is lower when the cup lies on its side
+    assert audit.longest_stop(blue, closed) == 5
+
+
+def test_positions_that_are_not_numbers_are_reported(tmp_path):
+    blue, closed = episode(5)
+    blue[100, 2] = np.nan
+    with pytest.raises(SystemExit, match="episode 1 has cup positions"):
+        run(write(tmp_path, [episode(5), (blue, closed)]))
+
+
 def test_max_stop_rejects_longer_stops_only(tmp_path):
     result = run(write(tmp_path, [episode(5), episode(30), episode(31)]), "--max-stop", "30")
     assert [e["longest_stop"] for e in result["episodes"]] == [5, 30, 31]

@@ -27,6 +27,7 @@ import pandas as pd
 XY_TOL = 0.02
 Z_RANGE = (0.08, 0.10)
 LIFTED = 0.05  # m above the table
+SETTLED = 60  # frames; by then the cup stands on the table, and the gripper has not reached it yet
 STILL = 0.0003  # m per frame; a slower cup stands still
 
 
@@ -41,7 +42,7 @@ def load_frames(root: str) -> pd.DataFrame:
 def longest_stop(blue: np.ndarray, closed: np.ndarray) -> int:
     """Most consecutive frames in which the closed gripper holds the lifted blue cup still."""
     speed = np.linalg.norm(np.diff(blue, axis=0, prepend=np.inf), axis=1)
-    stopped = closed & (blue[:, 2] - blue[:, 2].min() > LIFTED) & (speed < STILL)
+    stopped = closed & (blue[:, 2] - blue[:SETTLED, 2].min() > LIFTED) & (speed < STILL)
     edges = np.flatnonzero(np.diff(stopped.astype(int), prepend=0, append=0))
     return int((edges[1::2] - edges[::2]).max(initial=0))
 
@@ -60,6 +61,8 @@ def main(argv: list[str] | None = None) -> None:
         blue = np.stack(g["object_position.blue_cup"].to_numpy())
         pink = np.stack(g["object_position.pink_cup"].to_numpy())
         closed = np.stack(g["action"].to_numpy())[:, 7] < 0
+        if not (np.isfinite(blue).all() and np.isfinite(pink).all()):
+            raise SystemExit(f"{args.dataset_root}: episode {ep} has cup positions that are not numbers")
         off = blue - pink
         last = off[-1]
         ok_last = bool(abs(last[0]) <= XY_TOL and abs(last[1]) <= XY_TOL and Z_RANGE[0] <= last[2] <= Z_RANGE[1])

@@ -205,6 +205,9 @@ uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub
     --output_dir="outputs/train/act_${NAME}" --job_name="act_${NAME}"
 ```
 
+To see how much two trainings on the same data differ, we trained iteration 3 a second time: the same command with
+`--seed=1001`, and `act_it3_s1001` as output directory and job name.
+
 ### 4. Evaluate (simulator shell)
 
 We always evaluate the last checkpoint, so no checkpoint is selected by its evaluation result.
@@ -233,6 +236,10 @@ One-axis test of iteration 1: the same command with `--task=cp_tools/eval/cup_st
 `EVAL_SHIFT=positions` or `EVAL_SHIFT=lighting` in the environment, 50 episodes each. Together with the public evaluation
 (both leave the recorded range) and a rollout of the recording task itself (`--task=HCIS-CupStacking-SingleArm-v0`,
 neither does) this gives all four combinations.
+
+Confirmation test of iterations 3 and 4: the same command with `--seed=43`, i.e. 100 start states that no other rollout uses.
+We added it after the public evaluation had left the difference between the two open (p = 0.21), and wrote down before it
+started what we expected: at least 90 % for iteration 4, and not less than iteration 3.
 
 Action-horizon test of iteration 2: the same command with `--seed=7 --eval_rounds=50`, once as it is (100 actions per
 prediction) and once with `--policy_action_horizon=25`. It uses another seed, so that nothing is tuned on the 100

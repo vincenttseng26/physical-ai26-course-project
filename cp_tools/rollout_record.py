@@ -79,6 +79,9 @@ class Episode:
     def finish(self, terminated: bool, truncated: bool) -> None:
         if self.writer is not None:
             self.writer.close()
+        if not self.rows:  # reset again before the first step: nothing happened
+            (self.out / f"ep_{self.index:03d}.mp4").unlink(missing_ok=True)
+            return
         np.savez_compressed(self.out / f"ep_{self.index:03d}.npz", episode=self.index, terminated=terminated,
                             truncated=truncated, **{k: np.stack(v) for k, v in self.rows.items()})
 
@@ -110,12 +113,16 @@ class RolloutObserver:
         for env_id, episode in self.episodes.items():
             episode.add_frame([img[env_id] for img in images])
 
+    def episode_ids(self):
+        """Index of the episode that each env has just started."""
+        return getattr(self.env, "_rollout_episode_ids", range(self.env.num_envs))
+
     def reset(self, *args, **kwargs):
         # Episodes still open here were aborted (manual reset); keep what was recorded.
         self._finish_all()
         result = self._reset(*args, **kwargs)
-        ids = getattr(self.env, "_rollout_episode_ids", range(self.env.num_envs))
-        self.episodes = {env_id: Episode(int(index), self.out, self.video) for env_id, index in enumerate(ids)}
+        self.episodes = {env_id: Episode(int(index), self.out, self.video)
+                         for env_id, index in enumerate(self.episode_ids())}
         self.steps = 0
         self._add_frames(result[0])
         return result

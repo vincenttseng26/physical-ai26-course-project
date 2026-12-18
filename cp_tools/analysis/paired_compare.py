@@ -9,12 +9,16 @@ the same state.  The outcomes are therefore paired, and this script
   * tests the difference with the exact two-sided McNemar test,
   * gives the success-rate difference B - A with a 95% interval for paired proportions
     (Newcombe 1998, method 10),
+  * repeats this for the episodes of each instruction form, and for those in which the pink cup stands
+    more than 5 cm nearer the robot than the blue cup (the starts that the recording of iteration 2 lost),
+  * optionally (--events, the CSV files of failure_modes.py) tests how often the blue cup is lifted,
   * optionally (--coverage-dataset with --spec) splits the pairs by whether the start state lies in a
     spec cell that the given dataset fills, to show where a change of data helped.  Cells, minimum
     counts and the treatment of cell edges are those of the course's store.py.
 
 Usage (general environment):
   python -I paired_compare.py it1.jsonl it2.jsonl --labels it1 it2 --out out/ \
+      [--events failure_modes_it1.csv failure_modes_it2.csv] \
       [--coverage-dataset datasets/<user>/cupstack_it1 --spec object_pose.ttl image_augmentation.ttl]
 """
 from __future__ import annotations
@@ -35,6 +39,7 @@ from summarize_rollout import COUNTED, OBJECTS, load_log, rate, wilson  # noqa: 
 
 FACTORS = [f"{o}_{a}" for o in OBJECTS for a in ("x", "y")] + ["intensity", "color_temperature"]
 CP = "http://taica.course/cp/ontology#"
+NEARER = 0.05  # m, y_blue - y_pink; the robot stands at small y
 
 
 # ---------------------------------------------------------------- statistics
@@ -115,6 +120,15 @@ def pair_logs(path_a: Path, path_b: Path, tol: float = 1e-4) -> pd.DataFrame:
     m["ok_a"] = m["status_a"] == "succeeded"
     m["ok_b"] = m["status_b"] == "succeeded"
     return m[["episode", "instruction", "form", *FACTORS, "ok_a", "ok_b"]]
+
+
+def lifted(m: pd.DataFrame, path: Path) -> pd.Series:
+    """Whether the blue cup was lifted in each of the paired episodes, from a CSV file of failure_modes.py."""
+    events = pd.read_csv(path).set_index("episode")
+    found = events.reindex(m["episode"])
+    if found["lifted"].isna().any() or not np.allclose(found[FACTORS[:4]], m[FACTORS[:4]], atol=1e-4):
+        raise SystemExit(f"{path} does not belong to these rollouts")
+    return found["lifted"].astype(bool).set_axis(m.index)
 
 
 # ---------------------------------------------------------------- dataset coverage
@@ -214,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=Path("analysis_out"))
     ap.add_argument("--coverage-dataset", type=Path, help="dataset whose filled cells split the pairs (usually A's)")
     ap.add_argument("--spec", nargs="+", type=Path, help="object_pose.ttl and/or image_augmentation.ttl")
+    ap.add_argument("--events", nargs=2, type=Path, metavar=("CSV_A", "CSV_B"), help="failure_modes_<label>.csv of both rollouts")
     args = ap.parse_args(argv)
     la, lb = args.labels
     args.out.mkdir(parents=True, exist_ok=True)
@@ -225,6 +240,13 @@ def main(argv: list[str] | None = None) -> int:
     for form, g in m.groupby("form"):
         result["splits"][f"form={form}"] = paired_summary(g["ok_a"], g["ok_b"])
         print(describe(f"form={form}", result["splits"][f"form={form}"], la, lb))
+    nearer = m["blue_cup_y"] - m["pink_cup_y"] > NEARER
+    for name, sel in ((f"pink cup > {100 * NEARER:.0f} cm nearer", nearer), ("other positions", ~nearer)):
+        result["splits"][name] = paired_summary(m.loc[sel, "ok_a"], m.loc[sel, "ok_b"])
+        print(describe(name, result["splits"][name], la, lb))
+    if args.events:
+        result["blue_cup_lifted"] = paired_summary(*(lifted(m, path) for path in args.events))
+        print(describe("blue cup lifted", result["blue_cup_lifted"], la, lb))
 
     if args.coverage_dataset:
         if not args.spec:

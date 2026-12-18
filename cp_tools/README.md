@@ -259,6 +259,9 @@ python $A/paired_compare.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outpu
     --coverage-dataset "datasets/${HF_USER}/cupstack_it1" --spec $S/object_pose.ttl $S/image_augmentation.ttl
 python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it1 --out outputs/analysis \
     --dataset "datasets/${HF_USER}/cupstack_it1"
+# with the files of failure_modes.py, paired_compare.py also tests how often the cup is lifted (here: range test)
+python $A/paired_compare.py <range_it2.jsonl> <range_it4.jsonl> --labels range_it2 range_it4 --out outputs/analysis \
+    --events outputs/analysis/failure_modes_range_it2.csv outputs/analysis/failure_modes_range_it4.csv
 # how far the first grasp is from the cup, against the distance to the nearest demonstration; policies that ran the same
 # start states are also compared episode by episode
 python $A/plot_grasp_error.py outputs/analysis/failure_modes_it1.csv outputs/analysis/failure_modes_it2.csv \

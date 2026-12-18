@@ -166,6 +166,27 @@ class TestPaired(unittest.TestCase):
         self.assertEqual(rc, 0)
         res = json.loads((self.tmp / "paired_it1_it2.json").read_text())
         self.assertEqual(res["overall"]["n_pairs"], 48)
+        m = pc.pair_logs(self.a, b)
+        near = res["splits"]["pink cup > 5 cm nearer"]["n_pairs"]
+        self.assertEqual(near, sum(blue - pink > 0.05 for blue, pink in zip(m.blue_cup_y, m.pink_cup_y)))
+        self.assertTrue(0 < near < 48)
+        self.assertEqual(near + res["splits"]["other positions"]["n_pairs"], 48)
+        self.assertNotIn("blue_cup_lifted", res)
+
+    def test_lifted_cups(self):
+        m = pc.pair_logs(self.a, self.a)
+        events = m[["episode", *pc.FACTORS]]
+        up_a, up_b = m.index < 10, (m.index >= 3) & (m.index < 20)
+        paths = [self.tmp / "up_a.csv", self.tmp / "up_b.csv"]
+        for path, up in zip(paths, (up_a, up_b)):
+            events.assign(lifted=up).iloc[::-1].to_csv(path, index=False)  # matched by episode number, not by row
+        pc.main([str(self.a), str(self.a), "--labels", "x", "y", "--out", str(self.tmp), "--events", *map(str, paths)])
+        res = json.loads((self.tmp / "paired_x_y.json").read_text())["blue_cup_lifted"]
+        self.assertEqual([res[k] for k in ("n_pairs", "both", "only_a", "only_b", "neither")], [48, 7, 3, 10, 28])
+        for wrong in (events.assign(lifted=up_a)[1:], events.assign(lifted=up_a, blue_cup_x=events["blue_cup_x"] + 0.01)):
+            wrong.to_csv(paths[0], index=False)  # an episode is missing; another rollout
+            with self.assertRaises(SystemExit):
+                pc.lifted(m, paths[0])
 
 
 if __name__ == "__main__":

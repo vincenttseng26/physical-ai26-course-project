@@ -1,0 +1,103 @@
+# SHACL rules of the Relative Position axis (dataset side; extends shapes/dataset.ttl).
+#
+# Severity:
+#   sh:Violation - dataset fails verification (malformed data or spec)
+#
+# The coverage rule itself (episodes per cell, a Violation) and the episodes
+# outside the ranges (a Warning) are counted in Python (coverage.py): a query
+# that subtracts the positions of two objects of every episode takes rdflib
+# more than a minute. Queries use plain triple patterns, not property paths
+# (see shapes/dataset.ttl).
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+
+cp: a owl:Ontology ;
+    sh:declare [ sh:prefix "cp" ; sh:namespace "http://taica.course/cp/ontology#"^^xsd:anyURI ] .
+
+# ---- Dataset: both objects of a requirement have an initial position ---------
+
+cp:RelativePositionDatasetShape a sh:NodeShape ;
+    sh:targetClass cp:Dataset ;
+    sh:sparql [
+        sh:message "Episode {?index} has no initial position for '{?name}', which a relative position requirement names" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?index ?name WHERE {
+                $this cp:hasEpisode ?episode ; cp:hasGeneralizationAxis ?axis .
+                ?episode cp:index ?index .
+                ?axis cp:hasRequirement ?req .
+                ?req a cp:RelativePositionRequirement .
+                { ?req cp:objectName ?name } UNION { ?req cp:referenceObjectName ?name }
+                FILTER NOT EXISTS {
+                    ?episode cp:hasTaskObject ?obj .
+                    ?obj cp:name ?name ; cp:hasPosition ?p .
+                }
+            }
+        """ ;
+    ] .
+
+# ---- Axis and requirement: well-formed spec ----------------------------------
+
+cp:RelativePositionAxisShape a sh:NodeShape ;
+    sh:targetClass cp:RelativePositionAxis ;
+    sh:property [ sh:path cp:hasRequirement ; sh:class cp:RelativePositionRequirement ; sh:minCount 1 ] .
+
+cp:RelativePositionRequirementShape a sh:NodeShape ;
+    sh:targetClass cp:RelativePositionRequirement ;
+    sh:property [ sh:path cp:objectName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:referenceObjectName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:offsetXMin ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:offsetXMax ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:offsetYMin ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:offsetYMax ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:numBinsOffsetX ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path cp:numBinsOffsetY ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path cp:minSeparation ; sh:maxCount 1 ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path cp:minEpisodesPerCell ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
+    sh:property [
+        sh:path [ sh:inversePath cp:hasRequirement ] ; sh:maxCount 1 ;
+        sh:message "Requirement is linked from more than one axis (cp:hasRequirement); give each axis its own requirement" ;
+    ] ;
+    sh:sparql [
+        sh:message "Requirement is not linked from a RelativePositionAxis (cp:hasRequirement)" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS { ?axis a cp:RelativePositionAxis ; cp:hasRequirement $this . }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Offset range is empty: offsetXMin must be < offsetXMax and offsetYMin < offsetYMax" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT $this WHERE {
+                $this cp:offsetXMin ?x0 ; cp:offsetXMax ?x1 ; cp:offsetYMin ?y0 ; cp:offsetYMax ?y1 .
+                FILTER (?x0 >= ?x1 || ?y0 >= ?y1)
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Requirement measures '{?name}' from itself; name two different objects" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT $this ?name WHERE {
+                $this cp:objectName ?name ; cp:referenceObjectName ?reference .
+                FILTER (?name = ?reference)
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "More than one relative position requirement for '{?name}' from '{?reference}'; give each pair one requirement" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?name ?reference WHERE {
+                $this cp:objectName ?name ; cp:referenceObjectName ?reference .
+                ?other a cp:RelativePositionRequirement ; cp:objectName ?name ; cp:referenceObjectName ?reference .
+                FILTER ($this != ?other)
+            }
+        """ ;
+    ] .

@@ -1,0 +1,51 @@
+# Relative Position axis (part of STAR-Gen VB-POSE), factor: where one object
+# starts relative to another one.
+#
+# The Object Poses spec checks each object on its own. This one checks two
+# objects together: the offset (object - reference object) at the first frame,
+# in the table plane. Every cell of a grid over the offset needs at least
+# minEpisodesPerCell episodes.
+#
+# Our values for Cup Stacking. They were set during the evaluation of iteration 2
+# and before iteration 3 was evaluated.
+#
+# Guide: docs/relative_position.md
+#
+# Units and frame: metres, env-local frame (the same frame as the
+# object_position.<name> dataset columns). An offset can be negative.
+#
+# One block per pair of objects you want checked. Delete a block to stop
+# checking that pair; copy a block to check another one.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+# The Relative Position axis. Each block below adds one relative position requirement to it.
+spec:relative_position_axis a cp:RelativePositionAxis .
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:pink_cup_from_blue_cup_requirement .
+
+spec:pink_cup_from_blue_cup_requirement a cp:RelativePositionRequirement ;
+    # Must match the dataset column names object_position.pink_cup and
+    # object_position.blue_cup. Offset = pink_cup - blue_cup.
+    cp:objectName "pink_cup" ;
+    cp:referenceObjectName "blue_cup" ;
+
+    # The evaluation moves each cup by up to 10 cm around positions 20 cm apart
+    # in x, so dx lies in 0..0.40 and dy in -0.20..0.20, with few starts near the
+    # ends. These ranges contain 89 % of its starts.
+    cp:offsetXMin 0.05 ; cp:offsetXMax 0.35 ;
+    cp:offsetYMin -0.15 ; cp:offsetYMax 0.15 ;
+
+    # Cells of 7.5 cm.
+    cp:numBinsOffsetX 4 ; cp:numBinsOffsetY 4 ;
+
+    # min_distance of the task. It makes the two cells next to the blue cup
+    # optional (x bin 0, y bins 1 and 2).
+    cp:minSeparation 0.11 ;
+
+    # First 37 rollouts of iteration 2: 21 of 23 succeeded where at least 6
+    # demonstrations had a similar offset (within 4 cm), 7 of 14 elsewhere.
+    cp:minEpisodesPerCell 6 .
+# --- END PAIR ---

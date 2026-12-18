@@ -1,0 +1,112 @@
+# OWL vocabulary of the Relative Position axis (extends ontology/core.ttl).
+#
+# It belongs to STAR-Gen's axis VB-POSE, Object Poses (Visual + Behavioral):
+# "changes to task-relevant object poses in the scene". The Object Poses axis
+# of this repository checks each object on its own; this one checks two objects
+# together, by the offset (object - reference object) in the table plane. It is
+# an axis of its own because a spec may only use one requirement class per axis.
+#
+# A RelativePositionAxis has RelativePositionRequirements. A requirement names
+# an object and a reference object, a range of the offset in x and in y, and
+# splits them into a grid of numBinsOffsetX x numBinsOffsetY cells; every
+# required cell needs at least minEpisodesPerCell episodes whose initial offset
+# falls inside it. A cell whose centre is closer to the reference object than
+# minSeparation is optional (resets draw such positions again).
+#
+# Recorded facts: none of its own; it uses the positions of the episodes' and
+# runs' task objects (cp:hasTaskObject, cp:hasPosition).
+# Derived by the verifier, never written by hand:
+#   verify  one RelativePositionCell per grid cell with its bounds and
+#           episodeCount (Verification), and one RelativePositionPlacement per
+#           finished run and requirement (Comparison).
+
+@prefix cp:      <http://taica.course/cp/ontology#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<http://taica.course/cp/ontology/relative_position> a owl:Ontology ;
+    dcterms:title "Relative Position axis (part of STAR-Gen VB-POSE)"@en ;
+    owl:imports <http://taica.course/cp/ontology> ;
+    owl:versionIRI <http://taica.course/cp/ontology/relative_position/1.0.0> .
+
+# ---- Requirements -------------------------------------------------------------
+
+cp:RelativePositionAxis a owl:Class ;
+    rdfs:subClassOf
+        cp:GeneralizationAxis ,
+        [ a owl:Restriction ; owl:onProperty cp:hasRequirement ; owl:allValuesFrom cp:RelativePositionRequirement ] ;
+    rdfs:label "Relative Position"@en ;
+    cp:starGenAxis "VB-POSE" ;
+    rdfs:comment "Where one task object starts relative to another one. Part of the STAR-Gen axis Object Poses (Visual + Behavioral). Its requirements are relative position requirements."@en .
+
+cp:RelativePositionRequirement a owl:Class ;
+    rdfs:subClassOf
+        cp:AxisRequirement ,
+        [ a owl:Restriction ; owl:onProperty cp:objectName ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:referenceObjectName ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:offsetXMin ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:offsetXMax ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:offsetYMin ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:offsetYMax ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:numBinsOffsetX ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:numBinsOffsetY ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minSeparation ; owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerCell ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
+    rdfs:label "Relative Position Requirement"@en ;
+    cp:starGenFactor "object poses (position of one object relative to another)" ;
+    rdfs:comment "An object and a reference object, the ranges of the offset between their initial positions split into a grid, and the minimum number of dataset episodes per required cell."@en .
+
+# ---- Verification results -----------------------------------------------------
+
+cp:RelativePositionCell a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:index ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:RelativePositionRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:cellRequired ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ,
+        [ a owl:Restriction ; owl:onProperty cp:episodeCount ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ;
+    rdfs:label "Relative Position Cell"@en ;
+    rdfs:comment "One cell of a relative position requirement's grid, row-major index k = j * numBinsOffsetX + i, with the x bin i (cellI) and the y bin j (cellJ) of the offset, its bounds, whether it has to reach the minimum (cellRequired), and the number of dataset episodes in it. Written by verify."@en .
+
+cp:RelativePositionPlacement a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:ofRun ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:Run ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:RelativePositionRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:covered ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Relative Position Placement"@en ;
+    rdfs:comment "Where a finished run's offset falls for one requirement: the lattice bins (cellI, cellJ; outside the ranges they run past the grid), the cell when inside (cp:inRelativePositionCell), and whether that cell has at least minEpisodesPerCell dataset episodes."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( cp:RelativePositionRequirement cp:RelativePositionCell cp:RelativePositionPlacement
+                  cp:Dataset cp:Episode cp:Rollout cp:Run cp:TaskObject cp:Position cp:Finding ) .
+
+# ---- Object properties --------------------------------------------------------
+
+cp:inRelativePositionCell a owl:ObjectProperty ; rdfs:label "in relative position cell"@en .
+
+# ---- Datatype properties ------------------------------------------------------
+
+cp:objectName a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "object name"@en ;
+    rdfs:comment "The scene name of the object a requirement is about, as in the dataset column object_position.<name>."@en .
+cp:referenceObjectName a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "reference object name"@en ;
+    rdfs:comment "The scene name of the object the offset is measured from, as in the dataset column object_position.<name>."@en .
+cp:offsetXMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "offset X minimum"@en .
+cp:offsetXMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "offset X maximum"@en .
+cp:offsetYMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "offset Y minimum"@en .
+cp:offsetYMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "offset Y maximum"@en .
+cp:numBinsOffsetX a owl:DatatypeProperty ; rdfs:range xsd:positiveInteger ; rdfs:label "number of offset X bins"@en .
+cp:numBinsOffsetY a owl:DatatypeProperty ; rdfs:range xsd:positiveInteger ; rdfs:label "number of offset Y bins"@en .
+cp:minSeparation a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "minimum separation"@en ;
+    rdfs:comment "Distance in metres below which the task draws the two positions again. Cells whose centre is closer to the reference object than this are optional."@en .
+cp:cellRequired a owl:DatatypeProperty ; rdfs:range xsd:boolean ; rdfs:label "cell required"@en .
+cp:cellOffsetXMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "cell offset X minimum"@en .
+cp:cellOffsetXMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "cell offset X maximum"@en .
+cp:cellOffsetYMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "cell offset Y minimum"@en .
+cp:cellOffsetYMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "cell offset Y maximum"@en .

@@ -34,6 +34,12 @@ factor; the dataset columns and the rollout-log keys use the factor's name.
 | Image Augmentations, V-AUG (visual) | lighting | `cp:ImageAugmentationAxis` / `image_augmentation.ttl` | `lighting.<light>` `[intensity, color_temperature]` | [Image Augmentations](image_augmentation.md) |
 | Object Properties, S-PROP (semantic) | referencing objects based on color | `cp:ObjectPropertyAxis` / `object_property.ttl` | episode task text, `object_color.<obj>` `[r, g, b]` | [Object Properties](object_property.md) |
 
+This project adds a fourth check, **Relative Position**
+(`cp:RelativePositionAxis` / `relative_position.ttl`): where one object starts
+relative to another one. It belongs to the first axis of the table (VB-POSE),
+uses the same `object_position.<obj>` columns, and is described in
+[Relative Position](relative_position.md).
+
 Axes are chosen by passing one spec file per axis; an axis without a spec is
 not checked ([section 3](#3-specs)).
 
@@ -110,6 +116,7 @@ spec per axis and task, with every value set to `"TODO"`:
 specs/<task>/object_pose.ttl           Object Poses           (object_pose.md)
 specs/<task>/image_augmentation.ttl    Image Augmentations    (image_augmentation.md)
 specs/<task>/object_property.ttl       Object Properties      (object_property.md)
+specs/<task>/relative_position.ttl     Relative Position      (relative_position.md)
 ```
 
 1. Copy the specs of the axes to check, for example into `my_specs/`. Each
@@ -457,13 +464,14 @@ This section is not needed to use the tool.
 | **SHACL** | Rules: each rule selects nodes (every episode, every cell, ...) and states what must hold | `shapes/dataset.ttl`, `shapes/rollout.ttl` (any axis) and `axes/<axis>/shapes.ttl`, `rollout_shapes.ttl` |
 | **Verifier** | One per axis: its ontology, its SHACL rules, the checks of its spec, and optional Python steps (counts, tables, run placements, hints), registered in `registry.py` | `verifier.py`, `registry.py`, `axes/<axis>/` |
 
-The three axis modules:
+The axis modules:
 
 | Directory | Verifier name | Axis class (`cp:starGenAxis`) | Requirement class (`cp:starGenFactor`) |
 |---|---|---|---|
 | `axes/object_pose/` | `object_pose` | `cp:ObjectPoseAxis` (`VB-POSE`) | `cp:ObjectPositionRequirement` (`manipulated object pose (position only)`) |
 | `axes/image_augmentation/` | `image_augmentation` | `cp:ImageAugmentationAxis` (`V-AUG`) | `cp:LightingRequirement` (`lighting`) |
 | `axes/object_property/` | `object_property` | `cp:ObjectPropertyAxis` (`S-PROP`) | `cp:ColorReferenceRequirement` (`referencing objects based on color`) |
+| `axes/relative_position/` | `relative_position` | `cp:RelativePositionAxis` (`VB-POSE`) | `cp:RelativePositionRequirement` (`object poses (position of one object relative to another)`) |
 
 `cp:starGenAxis` and `cp:starGenFactor` are annotations on the classes in each
 `ontology.ttl`; they link the repository's names to the taxonomy.
@@ -497,8 +505,8 @@ them; the axis guides show them.
 
 ```text
 Dataset (name, recordedObject, task, robotType, fps, sourcePath, sourceSha256)
-├┄ hasGeneralizationAxis ▶ GeneralizationAxis     ObjectPoseAxis, ImageAugmentationAxis, ObjectPropertyAxis
-│      └─ hasRequirement ▶ AxisRequirement         ObjectPositionRequirement, LightingRequirement, ColorReferenceRequirement
+├┄ hasGeneralizationAxis ▶ GeneralizationAxis     ObjectPoseAxis, ImageAugmentationAxis, ObjectPropertyAxis, RelativePositionAxis
+│      └─ hasRequirement ▶ AxisRequirement         ObjectPositionRequirement, LightingRequirement, ColorReferenceRequirement, RelativePositionRequirement
 └─ hasEpisode
     ▶ Episode (index = episode_index, frameCount, taskDescription)
        └─ hasTaskObject ▶ TaskObject (name) ─ hasPosition ▶ Position (positionX, positionY, positionZ)
@@ -533,7 +541,7 @@ Comparison (verifiedAt, runsInDistribution)       (verify)
   `Violation` (a requirement is not met), `Warning`, or `Info` (a suggested
   next step).
 
-The same vocabulary as a diagram, with the three axis modules. Solid arrows
+The same vocabulary as a diagram, with the axis modules. Solid arrows
 are written by `ingest` or in the spec; dotted arrows are added by `verify`.
 
 ```mermaid
@@ -559,14 +567,17 @@ graph TD
   AX --- AXP[ObjectPoseAxis]
   AX --- AXI[ImageAugmentationAxis]
   AX --- AXO[ObjectPropertyAxis]
+  AX --- AXR[RelativePositionAxis]
   RQ --- RQP[ObjectPositionRequirement]
   RQ --- RQI[LightingRequirement]
   RQ --- RQO[ColorReferenceRequirement]
+  RQ --- RQR[RelativePositionRequirement]
   RQP -->|hasTaskObject| TO
   RQP -->|hasAreaConfiguration| AC[AreaConfiguration]
   AC -->|hasCoverageGrid| CG[CoverageGrid]
   CG -.->|hasCell| CE[Cell]
   LCE[LightingCell] -.->|ofRequirement| RQI
+  RCE[RelativePositionCell] -.->|ofRequirement| RQR
   RQO -->|hasTaskObject| TO
   RQO -->|hasReference| REF[ObjectReference]
   REF --- NR[NameReference]
@@ -580,7 +591,7 @@ graph TD
   CMP -.->|ofRollout| RO
   CMP -.->|inDistributionRun| RUN
   CMP -.->|hasFinding| FI
-  CMP -.->|hasPlacement| PL[RunPlacement / LightingPlacement / ReferencePlacement]
+  CMP -.->|hasPlacement| PL[RunPlacement / LightingPlacement / ReferencePlacement / RelativePositionPlacement]
   PL -.->|ofRun| RUN
   PL -.->|ofRequirement| RQ
 ```
@@ -620,7 +631,8 @@ is in [Object Poses §8](object_pose.md#8-how-it-works).
 General messages. Messages of one axis are in its guide
 ([Object Poses §6](object_pose.md#6-troubleshooting),
 [Image Augmentations](image_augmentation.md),
-[Object Properties](object_property.md)).
+[Object Properties](object_property.md),
+[Relative Position §5](relative_position.md#5-messages)).
 
 | Message | Cause | Fix |
 |---|---|---|

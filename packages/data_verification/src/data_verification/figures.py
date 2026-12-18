@@ -14,6 +14,7 @@ from pathlib import Path
 from .axes.image_augmentation.coverage import LightingCheck, LightingComparison
 from .axes.object_pose.compare import ObjectPositionComparison
 from .axes.object_pose.coverage import ObjectPositionCheck
+from .axes.relative_position.coverage import RelativePositionCheck, RelativePositionComparison
 
 ANNOTATE_MAX = 0  # no numbers inside cells (too crowded); counts are read from the colorbar
 BELOW, COVERED, UNSAMPLED = "#e8a0a0", "#6bb26b", "#dddddd"
@@ -89,12 +90,16 @@ def _count_colorbar(fig, ax, minimum: int, top: int) -> None:
     bar.set_label(f"episodes per cell (pink = below {minimum}, green = met)")
 
 
-def _counts_panel(fig, ax, cells: list[tuple[Rect, int]], minimum: int, inside: Rect, labels, title: str, annotate: bool) -> None:
+def _counts_panel(fig, ax, cells: list[tuple[Rect, int]], minimum: int, inside: Rect, labels, title: str, annotate: bool, optional: list[bool] | None = None) -> None:
+    """``optional[k]``: cell k does not have to reach the minimum; below it the cell is grey and does not count as missing."""
     top = max([n for _, n in cells] + [minimum])
     rects = [r for r, _ in cells]
-    _draw(ax, rects, [_count_color(n, minimum, top) for _, n in cells], [str(n) for _, n in cells] if annotate else None, inside, labels)
-    met = sum(n >= minimum for _, n in cells)
-    ax.set_title(f"{title}\n{met}/{len(cells)} cells met (>= {minimum})", fontsize=10)
+    optional = optional or [False] * len(cells)
+    colors = [UNSAMPLED if free and n < minimum else _count_color(n, minimum, top) for (_, n), free in zip(cells, optional)]
+    _draw(ax, rects, colors, [str(n) for _, n in cells] if annotate else None, inside, labels)
+    needed = [n for (_, n), free in zip(cells, optional) if not free]
+    note = ", grey = optional" if any(optional) else ""
+    ax.set_title(f"{title}\n{sum(n >= minimum for n in needed)}/{len(needed)} cells met (>= {minimum}{note})", fontsize=10)
     _count_colorbar(fig, ax, minimum, top)
 
 
@@ -119,17 +124,21 @@ def _grid_rects(x_range, y_range, counts) -> list[tuple[Rect, int]]:
     return [((x_range[0] + i * dx, x_range[0] + (i + 1) * dx, y_range[0] + j * dy, y_range[0] + (j + 1) * dy), counts[j][i]) for j in range(nh) for i in range(nw)]
 
 
-def _dataset_figure(cells, minimum, inside, labels, title, annotate, path: Path) -> Path:
+def _dataset_figure(cells, minimum, inside, labels, title, annotate, path: Path, optional: list[bool] | None = None) -> Path:
     fig, ax = _pyplot().subplots(figsize=(7, 5.5))
-    _counts_panel(fig, ax, cells, minimum, inside, labels, title, annotate)
+    _counts_panel(fig, ax, cells, minimum, inside, labels, title, annotate, optional)
     return _save(fig, path)
 
 
-def _comparison_figure(count_cells, run_cells, minimum, inside, labels, title, annotate, path: Path) -> Path:
+def _comparison_figure(count_cells, run_cells, minimum, inside, labels, title, annotate, path: Path, optional: list[bool] | None = None) -> Path:
     fig, (left, right) = _pyplot().subplots(1, 2, figsize=(14, 5.5))
-    _counts_panel(fig, left, count_cells, minimum, inside, labels, f"{title}: dataset episodes per cell", annotate)
+    _counts_panel(fig, left, count_cells, minimum, inside, labels, f"{title}: dataset episodes per cell", annotate, optional)
     _runs_panel(fig, right, run_cells, inside, labels, f"{title}: rollout runs per cell (colour = success rate)", annotate)
     return _save(fig, path)
+
+
+def _offset_labels(req) -> tuple[str, str]:
+    return f"x of {req.object_name} - x of {req.reference} (m)", f"y of {req.object_name} - y of {req.reference} (m)"
 
 
 def figure_dir(store_root: Path) -> Path:
@@ -180,6 +189,16 @@ def save_figures(store_root: Path, result, checks: bool = True, comparisons: boo
                         f"{t.light}: episodes per cell ({t.cells_covered}/{t.cells_total} covered)", annotate,
                         out / f"{check.spec}__{t.light}.png",
                     ))
+            elif isinstance(axis, RelativePositionCheck):
+                for t in axis.coverage:
+                    r = t.req
+                    cells = _grid_rects((float(r.x0), float(r.x1)), (float(r.y0), float(r.y1)), t.counts)
+                    annotate = len(t.counts) <= ANNOTATE_MAX and len(t.counts[0]) <= ANNOTATE_MAX
+                    paths.append(_dataset_figure(
+                        cells, r.min_episodes, (float(r.x0), float(r.x1), float(r.y0), float(r.y1)), _offset_labels(r),
+                        f"{r.label}: episodes per cell ({t.cells_covered}/{t.cells_total} covered)", annotate,
+                        out / f"{check.spec}__{r.file_label}.png", [not need for row in t.required for need in row],
+                    ))
     for comparison in result.comparisons if comparisons else []:
         for axis in comparison.axes:
             stem = f"{comparison.spec}__{comparison.rollout}"
@@ -208,5 +227,21 @@ def save_figures(store_root: Path, result, checks: bool = True, comparisons: boo
                         [(rect, e) for rect, e, _, _ in rows], [(rect, n, s) for rect, _, n, s in rows],
                         r.min_episodes, (float(r.i0), float(r.i1), float(r.t0), float(r.t1)), ("intensity", "color temperature (K)"), light.light, annotate,
                         compare_out / f"{stem}__{light.light}.png",
+                    ))
+            elif isinstance(axis, RelativePositionComparison):
+                for pair in axis.pairs:
+                    r = pair.req
+                    cells = {(i, j): pair.cells.get((i, j)) for j in range(r.ny) for i in range(r.nx)}
+                    cells.update({key: c for key, c in pair.cells.items() if not c.inside})
+                    rows = []
+                    for (i, j), c in cells.items():
+                        inside = r.inside(i, j)
+                        episodes = pair.counts[j * r.nx + i] if inside else 0
+                        rows.append((r.bounds(i, j), episodes, c.runs if c else 0, c.successes if c else 0, inside and not r.required(i, j)))
+                    annotate = r.nx <= ANNOTATE_MAX and r.ny <= ANNOTATE_MAX and all(c.inside for c in pair.cells.values())
+                    paths.append(_comparison_figure(
+                        [(rect, e) for rect, e, _, _, _ in rows], [(rect, n, s) for rect, _, n, s, _ in rows],
+                        r.min_episodes, (float(r.x0), float(r.x1), float(r.y0), float(r.y1)), _offset_labels(r), r.label, annotate,
+                        compare_out / f"{stem}__{r.file_label}.png", [free for *_, free in rows],
                     ))
     return paths

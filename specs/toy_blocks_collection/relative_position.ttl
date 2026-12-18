@@ -1,0 +1,105 @@
+# Relative Position axis (part of STAR-Gen VB-POSE), factor: where one object
+# starts relative to another one.
+#
+# The Object Poses spec checks each object on its own. This one checks two
+# objects together: the offset (object - reference object) at the first frame,
+# in the table plane. Every cell of a grid over the offset needs at least
+# minEpisodesPerCell episodes.
+#
+# You decide what "enough coverage" means for your dataset. Fill in every
+# "TODO" below in a copy of this file, then verify your dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# To check another axis in the same run, append its spec file after this one
+# (--spec a.ttl b.ttl, the same as repeating --spec). Axes without a spec
+# file are not checked.
+#
+# Guide: docs/relative_position.md
+#
+# Units and frame: metres, env-local frame (the same frame as the
+# object_position.<name> dataset columns). An offset can be negative.
+#
+# One block per pair of objects you want checked. Delete a block to stop
+# checking that pair; copy a block to check another one.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+# The Relative Position axis. Each block below adds one relative position requirement to it.
+spec:relative_position_axis a cp:RelativePositionAxis .
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:blue_block_from_green_block_requirement .
+
+spec:blue_block_from_green_block_requirement a cp:RelativePositionRequirement ;
+    # Must match the dataset column names object_position.blue_block and
+    # object_position.green_block. Offset = blue_block - green_block.
+    cp:objectName "blue_block" ;
+    cp:referenceObjectName "green_block" ;
+
+    # Ranges of the offset your data should cover. Numbers, e.g. -0.15 (not quoted).
+    cp:offsetXMin "TODO" ; cp:offsetXMax "TODO" ;
+    cp:offsetYMin "TODO" ; cp:offsetYMax "TODO" ;
+
+    # Number of bins along each range. Whole numbers, e.g. 4.
+    cp:numBinsOffsetX "TODO" ; cp:numBinsOffsetY "TODO" ;
+
+    # Cells whose centre is closer to the reference object than this distance
+    # are optional: the task draws such positions again (its min_distance).
+    # A number, e.g. 0.08; 0.0 makes every cell required.
+    cp:minSeparation "TODO" ;
+
+    # Minimum number of episodes in each required cell. Whole number, e.g. 2.
+    cp:minEpisodesPerCell "TODO" .
+# --- END PAIR ---
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:red_block_from_green_block_requirement .
+
+spec:red_block_from_green_block_requirement a cp:RelativePositionRequirement ;
+    # Must match the dataset column names object_position.red_block and
+    # object_position.green_block. Offset = red_block - green_block.
+    cp:objectName "red_block" ;
+    cp:referenceObjectName "green_block" ;
+
+    # Ranges of the offset your data should cover. Numbers, e.g. -0.15 (not quoted).
+    cp:offsetXMin "TODO" ; cp:offsetXMax "TODO" ;
+    cp:offsetYMin "TODO" ; cp:offsetYMax "TODO" ;
+
+    # Number of bins along each range. Whole numbers, e.g. 4.
+    cp:numBinsOffsetX "TODO" ; cp:numBinsOffsetY "TODO" ;
+
+    # Cells whose centre is closer to the reference object than this distance
+    # are optional: the task draws such positions again (its min_distance).
+    # A number, e.g. 0.08; 0.0 makes every cell required.
+    cp:minSeparation "TODO" ;
+
+    # Minimum number of episodes in each required cell. Whole number, e.g. 2.
+    cp:minEpisodesPerCell "TODO" .
+# --- END PAIR ---
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:red_block_from_blue_block_requirement .
+
+spec:red_block_from_blue_block_requirement a cp:RelativePositionRequirement ;
+    # Must match the dataset column names object_position.red_block and
+    # object_position.blue_block. Offset = red_block - blue_block.
+    cp:objectName "red_block" ;
+    cp:referenceObjectName "blue_block" ;
+
+    # Ranges of the offset your data should cover. Numbers, e.g. -0.15 (not quoted).
+    cp:offsetXMin "TODO" ; cp:offsetXMax "TODO" ;
+    cp:offsetYMin "TODO" ; cp:offsetYMax "TODO" ;
+
+    # Number of bins along each range. Whole numbers, e.g. 4.
+    cp:numBinsOffsetX "TODO" ; cp:numBinsOffsetY "TODO" ;
+
+    # Cells whose centre is closer to the reference object than this distance
+    # are optional: the task draws such positions again (its min_distance).
+    # A number, e.g. 0.08; 0.0 makes every cell required.
+    cp:minSeparation "TODO" ;
+
+    # Minimum number of episodes in each required cell. Whole number, e.g. 2.
+    cp:minEpisodesPerCell "TODO" .
+# --- END PAIR ---

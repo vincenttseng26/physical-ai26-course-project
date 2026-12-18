@@ -51,6 +51,7 @@ in [Getting Started §3](docs/getting_started.md#3-step-0-set-up-the-machine).
 | [Object Poses: Object Position](docs/object_pose.md) | Axis Object Poses: where the objects start |
 | [Image Augmentations: Lighting](docs/image_augmentation.md) | Axis Image Augmentations: light intensity and color temperature |
 | [Object Properties: Referencing Objects by Color](docs/object_property.md) | Axis Object Properties: how the task text names the objects |
+| [Relative Position: Two Objects Together](docs/relative_position.md) | Axis Relative Position, added by this project: where one object starts relative to another one |
 | [LeRobot Training](docs/lerobot_training.md) | Training flags, multi-GPU, checkpoint layout |
 | [Rollout](docs/rollout.md) | Rollout flags, eval files, policy input and output contract |
 | [Adding a New Task](docs/adding_new_task.md) | Writing and registering a self-defined task |

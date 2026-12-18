@@ -12,12 +12,14 @@ from rdflib import URIRef
 from .axes.image_augmentation import ImageAugmentationVerifier
 from .axes.object_property import ObjectPropertyVerifier
 from .axes.object_pose import ObjectPoseVerifier
+from .axes.relative_position import RelativePositionVerifier
 from .verifier import Verifier
 
 VERIFIERS: list[Verifier] = [
     ObjectPoseVerifier(),
     ImageAugmentationVerifier(),
     ObjectPropertyVerifier(),
+    RelativePositionVerifier(),
 ]
 
 

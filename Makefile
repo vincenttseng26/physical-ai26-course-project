@@ -83,6 +83,7 @@ test:
 		tests/test_object_position_coverage.py \
 		tests/test_rollout_comparison.py \
 		tests/test_image_augmentation_and_object_property.py \
+		tests/test_relative_position.py \
 		tests/test_episode_buffers.py
 
 # Interactive shell with .venv active (exit to leave).

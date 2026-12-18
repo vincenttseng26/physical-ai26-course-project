@@ -61,6 +61,19 @@ class TestRest(unittest.TestCase):
         self.assertEqual([(r["failed"], r["attempts"]) for r in rows], [(1, 1), (1, 2), (0, 2), (0, 1)])
         self.assertEqual([r["from_m"] for r in rows], [None, -0.10, -0.05, 0.05])
 
+    def test_compare_shared(self):
+        starts = pd.DataFrame(random_starts(4), columns=at.COLUMNS).assign(seed=3, attempt=range(1, 5))
+        before = starts.assign(saved=[True, False, False, True])
+        now = starts.assign(saved=[True, True, True, False])
+        extra = starts.assign(seed=5, saved=True)  # attempts of another seed are not shared
+        s = at.compare_shared(before, pd.concat([now, extra], ignore_index=True))
+        self.assertEqual((s["attempts"], s["saved_before"], s["saved_now"], s["only_before"], s["only_now"]),
+                         (4, 2, 3, 1, 2))
+        self.assertAlmostEqual(s["mcnemar_p"], 1.0)
+        self.assertIsNone(at.compare_shared(before, extra))
+        with self.assertRaisesRegex(ValueError, "apart"):
+            at.compare_shared(before, now.assign(pink_cup_x=now["pink_cup_x"] + 0.001))
+
     def test_replay_of_recording_a(self):
         import torch
 

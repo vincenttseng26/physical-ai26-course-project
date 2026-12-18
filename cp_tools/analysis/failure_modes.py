@@ -11,7 +11,8 @@ Modes (checked in this order; heights are relative to the blue cup's resting hei
 
 It also reports the grasp error: the horizontal distance between hand and blue cup when the policy
 first commands the gripper to close, and its relation to the distance from the episode's blue-cup start
-position to the nearest demonstration start position (--dataset).
+position to the nearest demonstration start position (--dataset), and the failures by relative position of the two
+cups, in the same ranges as attempt_starts.py uses for the failed recording attempts.
 
 Usage:
   python -I failure_modes.py rollout.jsonl outputs/rollout_record/act_it1 --label it1 --out out/ \
@@ -28,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from attempt_starts import failures_by_dy, format_by_dy  # noqa: E402
 from summarize_rollout import COUNTED, load_log  # noqa: E402
 
 MODES = ("success", "cup untouched", "cup pushed", "held at time-out", "placed off target", "dropped")
@@ -119,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
     for mode in MODES:
         med = result["grasp_error_xy_median"].get(mode)
         print(f"  {mode:<18} {counts[mode]:>4}" + (f"   median grasp error {100 * med:.1f} cm" if med is not None else ""))
+    result["failures_by_dy"] = failures_by_dy(df.assign(saved=df["mode"] == "success"))
+    print(format_by_dy(result["failures_by_dy"]))
     if args.dataset:
         lifted = df["lifted"].astype(bool)
         result["nearest_demo_start_median"] = {"lifted": float(df.loc[lifted, "nearest_demo_start"].median()),

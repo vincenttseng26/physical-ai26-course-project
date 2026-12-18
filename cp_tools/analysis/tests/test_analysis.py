@@ -89,7 +89,7 @@ class TestAnalysis(unittest.TestCase):
         self.assertEqual(freq2, 500)
         self.assertEqual(list(df2["step"]), list(range(500, 30001, 500)))
         self.assertAlmostEqual(df.loc[0, "lr"], 1e-4)
-        out = self.tmp / "loss.png"
+        out = self.tmp / "new_folder/loss.png"  # the folder does not exist yet
         rc = plot_train_loss.main([str(DATA / "train_run1.log"), str(DATA / "train_run2.log"),
                                    "--labels", "iter 1", "iter 2", "--out", str(out), "--smooth", "5"])
         self.assertEqual(rc, 0)

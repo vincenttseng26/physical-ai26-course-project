@@ -6,8 +6,9 @@ draw per attempt is the gripper yaw of the state machine. This script repeats th
 an attempt as saved if it is the start of the next saved episode. It stops with an error unless every saved
 episode is found, in order, with one common shift (after a reset the cups settle by a few mm, always the same).
 
-It writes the attempts (attempts_<label>.csv), the failures by relative position of the cups (attempt_starts.json)
-and a figure (attempt_starts.png). Needs an NVIDIA GPU, because the CPU generator gives other numbers, and
+It writes the attempts (attempts_<label>.csv, plotted by relative_position.py) and the failures by relative position of
+the cups (attempt_starts.json). Attempts with the same seed and number start from the same positions, so each group
+is also compared with the one before it on the attempts they share (exact McNemar test). Needs an NVIDIA GPU, because the CPU generator gives other numbers, and
 recordings made in one run (no --resume) with --num_envs 1.
 
 Usage: one --recording per group, each with one or more SEED:ATTEMPTS:DATASET
@@ -22,16 +23,11 @@ import json
 import sys
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
+import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paired_compare import dataset_starts  # noqa: E402
-from summarize_rollout import COLOR_FAILURE, COLOR_SUCCESS  # noqa: E402
+from paired_compare import dataset_starts, mcnemar_exact  # noqa: E402
 
 ENV_CFG = (Path(__file__).resolve().parents[2]
            / "packages/simulator/src/simulator/tasks/cup_stacking/cup_stacking_wide_env_cfg.py")
@@ -97,32 +93,27 @@ def failures_by_dy(df: pd.DataFrame) -> list[dict]:
             for lo, hi in zip(DY_BINS[:-1], DY_BINS[1:]) for m in [(dy >= lo) & (dy < hi)]]
 
 
-def plot(groups: dict[str, pd.DataFrame], min_distance: float, path: Path) -> None:
-    fig, axes = plt.subplots(1, len(groups), figsize=(3.6 * len(groups), 3.7), sharex=True, sharey=True,
-                             squeeze=False, layout="constrained")
-    for ax, (label, df) in zip(axes[0], groups.items()):
-        dx, dy = (100 * (df[f"pink_cup_{a}"] - df[f"blue_cup_{a}"]) for a in "xy")
-        ax.add_patch(plt.Circle((0, 0), 100 * min_distance, color="0.93", lw=0, zorder=0))
-        ax.axhline(0, color="0.8", lw=0.8, zorder=1)
-        ok = df["saved"]
-        ax.scatter(dx[ok], dy[ok], s=24, c=COLOR_SUCCESS, edgecolors="white", linewidths=0.6, zorder=2,
-                   label=f"saved ({ok.sum()})")
-        ax.scatter(dx[~ok], dy[~ok], s=38, c=COLOR_FAILURE, marker="x", linewidths=1.8, zorder=3,
-                   label=f"failed ({(~ok).sum()})")
-        ax.set_title(label, fontsize=10)
-        ax.set_xlabel("x of pink cup minus blue cup (cm)", fontsize=8)
-        ax.set_xlim(-1, 43)
-        ax.set_ylim(-23, 23)
-        ax.set_aspect("equal")
-        ax.tick_params(labelsize=8)
-        ax.grid(True, lw=0.3, color="0.88")
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=False,
-                  handletextpad=0.2, columnspacing=1.2)
-    axes[0, 0].set_ylabel("y of pink cup minus blue cup (cm)\nnegative: pink cup nearer the robot", fontsize=8)
-    axes[0, 0].text(0.4, 0.8, "too close,\nresampled", fontsize=7, color="0.4")
-    fig.savefig(path, dpi=250)
-    plt.close(fig)
+def format_by_dy(table: list[dict]) -> str:
+    lines = []
+    for row in table:
+        rate = f"{row['failed'] / row['attempts']:.0%}" if row["attempts"] else "-"
+        lo, hi = ("" if row[k] is None else f"{100 * row[k]:.0f}" for k in ("from_m", "to_m"))
+        lines.append(f"  y_pink - y_blue {lo:>4} .. {hi:>4} cm: {row['failed']:2d} of {row['attempts']:3d} failed ({rate})")
+    return "\n".join(lines)
+
+
+def compare_shared(before: pd.DataFrame, now: pd.DataFrame) -> dict | None:
+    """Saved episodes of two groups on the attempts they share (same seed and attempt number)."""
+    both = before.merge(now, on=["seed", "attempt"], suffixes=("_before", "_now"), validate="one_to_one")
+    if both.empty:
+        return None
+    gap = max(np.abs(both[f"{c}_before"] - both[f"{c}_now"]).max() for c in COLUMNS)
+    if gap > EXACT:
+        raise ValueError(f"shared attempts start up to {1000 * gap:.2f} mm apart")
+    a, b = both["saved_before"], both["saved_now"]
+    only_before, only_now = int((a & ~b).sum()), int((b & ~a).sum())
+    return {"attempts": len(both), "saved_before": int(a.sum()), "saved_now": int(b.sum()),
+            "only_before": only_before, "only_now": only_now, "mcnemar_p": mcnemar_exact(only_before, only_now)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -147,14 +138,15 @@ def main(argv: list[str] | None = None) -> int:
         result[label] = {"attempts": len(df), "saved": int(df["saved"].sum()), "failures_by_dy": table}
         df.to_csv(args.out / f"attempts_{label.replace(' ', '_')}.csv", index=False)
         print(f"{label}: {int(df['saved'].sum())} of {len(df)} attempts saved")
-        for row in table:
-            rate = row["failed"] / row["attempts"] if row["attempts"] else float("nan")
-            lo, hi = ("" if row[k] is None else f"{100 * row[k]:.0f}" for k in ("from_m", "to_m"))
-            print(f"  y_pink - y_blue {lo:>4} .. {hi:>4} cm: {row['failed']:2d} of {row['attempts']:3d} failed "
-                  f"({rate:.0%})")
+        print(format_by_dy(table))
+    for before, now in zip(list(groups), list(groups)[1:]):
+        if shared := compare_shared(groups[before], groups[now]):
+            result[now]["shared_with_previous"] = {"previous": before, **shared}
+            print(f"{shared['attempts']} shared attempts: {before} saved {shared['saved_before']}, {now} saved "
+                  f"{shared['saved_now']} (only the first {shared['only_before']}, only the second "
+                  f"{shared['only_now']}, exact McNemar p = {shared['mcnemar_p']:.2g})")
     (args.out / "attempt_starts.json").write_text(json.dumps(result, indent=2, allow_nan=False))
-    plot(groups, cfg["CUP_MIN_DISTANCE"], args.out / "attempt_starts.png")
-    print(f"wrote {args.out / 'attempt_starts.png'}")
+    print(f"wrote {args.out / 'attempt_starts.json'}")
     return 0
 
 

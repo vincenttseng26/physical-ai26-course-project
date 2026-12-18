@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of failure_modes.py: synthetic traces for every mode, then real demonstrations.
+"""Tests of failure_modes.py (synthetic traces for every mode, then real demonstrations) and plot_grasp_error.py.
 
   .venv/bin/python -I cp_tools/analysis/tests/test_failure_modes.py
 """
@@ -17,6 +17,7 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import failure_modes as fm  # noqa: E402
+import plot_grasp_error as pge  # noqa: E402
 
 DEMOS = HERE.parents[2] / "datasets/vincenttseng26/cupstack_it1"
 TABLE = 0.95
@@ -77,10 +78,23 @@ class TestModes(unittest.TestCase):
             self.assertEqual(fm.main([str(d / "log.jsonl"), str(d), "--out", str(d)]), 0)
             res = json.loads((d / "failure_modes_run.json").read_text())
             self.assertEqual((res["modes"]["success"], res["modes"]["cup untouched"]), (1, 1))
+            self.assertEqual([(r["failed"], r["attempts"]) for r in res["failures_by_dy"]], [(0, 0), (0, 0), (1, 2), (0, 0)])
             rec[1]["status"] = "failed"
             (d / "log.jsonl").write_text("\n".join(map(json.dumps, rec)))
             with self.assertRaises(SystemExit):
                 fm.main([str(d / "log.jsonl"), str(d), "--out", str(d)])
+
+    def test_grasp_error_figure(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            df = pd.DataFrame({"status": ["succeeded", "failed", "failed"], "grasp_error_xy": [0.01, 0.06, None]})
+            df.assign(nearest_demo_start=[0.005, 0.05, 0.02]).to_csv(d / "a.csv", index=False)
+            df.to_csv(d / "b.csv", index=False)
+            self.assertEqual(len(pge.load(d / "a.csv")), 2)  # the gripper never closed in the third episode
+            self.assertEqual(pge.main([str(d / "a.csv"), "--labels", "a", "--out", str(d / "new/a.png")]), 0)
+            self.assertTrue((d / "new/a.png").exists())
+            with self.assertRaises(SystemExit):
+                pge.main([str(d / "b.csv"), "--labels", "b", "--out", str(d / "b.png")])
 
     def test_demonstrations_are_grasped_and_placed(self):
         """Recorded demonstrations: lifted, ending on the pink cup; the gripper closes at the cup."""

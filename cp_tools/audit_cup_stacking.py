@@ -55,7 +55,8 @@ def main() -> None:
             "first_eval_success_frame": int(np.argmax(ok_any)) if ok_any.any() else None,
         })
     res = pd.DataFrame(rows)
-    n = len(res); n_ok = int(res.eval_success_final.sum())
+    n = len(res)
+    n_ok = int(res.eval_success_final.sum())
     print(f"{args.dataset_root}: {n} episodes, {n_ok} pass the eval success term at the final frame "
           f"({100.0 * n_ok / max(n, 1):.1f}%), {int(res.eval_success_any_frame.sum())} at any frame")
     print(res.describe().loc[["mean", "min", "max"], ["frames", "final_dx", "final_dy", "final_dz"]].round(4).to_string())

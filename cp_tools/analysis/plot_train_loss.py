@@ -30,6 +30,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
+# The first three are distinguishable in every pair, also with a colour vision deficiency.
+RUN_COLORS = ["#257de0", "#f47230", "#00b894", "#6a4ce2", "#ec4647", "#191919"]
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 FIELD = re.compile(r"(?<![\w.])([A-Za-z_]+):(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)([KMBTQ]?)(?![\w.])")
 SUFFIX = {"": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "Q": 1e15}
@@ -109,7 +111,9 @@ def main(argv: list[str] | None = None) -> int:
     if len(labels) != len(args.logs):
         ap.error("--labels needs one label per log")
 
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     fig, ax = plt.subplots(figsize=(6.0, 3.6))
+    ax.set_prop_cycle(color=RUN_COLORS)
     summary = []
     for path, label in zip(args.logs, labels):
         df, freq = parse_log(path, args.log_freq)
@@ -140,7 +144,6 @@ def main(argv: list[str] | None = None) -> int:
     ax.grid(True, lw=0.3, alpha=0.5)
     ax.legend(fontsize=8, frameon=False)
     fig.tight_layout()
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=200)
     args.out.with_suffix(".json").write_text(json.dumps(summary, indent=2))
     for s in summary:

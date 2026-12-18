@@ -7,9 +7,9 @@ Compares four rollouts of one policy that was trained on iteration 1's narrow re
   --positions  the same file with EVAL_SHIFT=positions
   --both       the public evaluation
 Before it reports anything it checks the logs: same policy and seed, the factor that must stay in the recorded range
-does, and the other one is the same in every episode as in the public evaluation. It prints the success rates with
-their 95 % Wilson intervals, also that of the public evaluation on the episodes shared with the one-axis tests, and
-writes one_axis.json.
+does, and the other one and the wording are the same in every episode as in the public evaluation. It prints the success
+rates with their 95 % Wilson intervals and writes one_axis.json. The rates of the two one-axis tests and "both, shared
+episodes" are over the episodes that both tests have.
 
 Usage:
   python -I one_axis.py --neither a.jsonl --lighting b.jsonl --positions c.jsonl --both d.jsonl --out out/
@@ -65,6 +65,8 @@ def check(logs: dict[str, tuple[dict, pd.DataFrame]], ranges: dict[str, tuple[fl
         difference = np.abs(run[same].to_numpy() - public.loc[run.index, same].to_numpy()).max()
         if not difference <= TOLERANCE:
             raise SystemExit(f"{name}: {', '.join(same)} differ from the public evaluation by up to {difference}")
+        if not (run["instruction"] == public.loc[run.index, "instruction"]).all():
+            raise SystemExit(f"{name}: the wording differs from the public evaluation")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,10 +87,14 @@ def main(argv: list[str] | None = None) -> int:
     def result(df: pd.DataFrame) -> dict:
         return rate(int((df["status"] == "succeeded").sum()), len(df))
 
-    report = {name: result(df) for name, (_, df) in logs.items()}
-    shared = set(logs["lighting"][1]["episode"]) & set(logs["positions"][1]["episode"])
-    public = logs["both"][1]
-    report["both, shared episodes"] = result(public[public["episode"].isin(shared)])
+    tables = {name: df for name, (_, df) in logs.items()}
+    shared = set(tables["lighting"]["episode"]) & set(tables["positions"]["episode"])
+    if not shared:
+        raise SystemExit("the two one-axis tests have no episode in common")
+    for name in ("lighting", "positions"):
+        tables[name] = tables[name][tables[name]["episode"].isin(shared)]
+    tables["both, shared episodes"] = tables["both"][tables["both"]["episode"].isin(shared)]
+    report = {name: result(df) for name, df in tables.items()}
     print("factors outside the recorded range: successful rollouts")
     for name, r in report.items():
         print(f"  {name:22s} {fmt_rate(r)}")

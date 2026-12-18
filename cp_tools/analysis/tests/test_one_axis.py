@@ -30,7 +30,8 @@ def logs():
     head = {"type": "header", "seed": 42, "checkpoint": "p", "episode_length_s": 20, "num_envs": 1}
     return {"neither": [head, *(episode(i, INSIDE, LIT, True) for i in range(3))],
             "lighting": [head, episode(0, INSIDE, OTHER, True), episode(1, INSIDE, OTHER, False),
-                         episode(3, INSIDE, OTHER, False) | {"status": "aborted"}],  # must not count
+                         episode(2, INSIDE, OTHER, True),  # must not count: the other test lacks it
+                         episode(3, INSIDE, OTHER, False) | {"status": "aborted"}],  # must not count either
             "positions": [head, episode(0, OUTSIDE, LIT, False), episode(1, OUTSIDE, LIT, False)],
             "both": [head, *(episode(i, OUTSIDE, OTHER, i == 2) for i in range(4))]}
 
@@ -68,6 +69,8 @@ class TestOneAxis(unittest.TestCase):
             "lighting: intensity, color_temperature differ": change("lighting", 1, light([7001.0, 3200.0])),
             "positions: blue_cup_x, .*pink_cup_y differ": change("positions", 1, cup([9.18, 6.56, 1.0])),
             "lighting: has episodes": change("lighting", 2, lambda e: e.update(episode=9)),
+            "positions: the wording differs": change("positions", 2, lambda e: e.update(instruction="blue object")),
+            "no episode in common": {**logs(), "positions": [logs()["positions"][0], episode(3, OUTSIDE, LIT, False)]},
             "no counted episodes": {**logs(), "lighting": logs()["lighting"][:1]},
         }.items():
             with self.subTest(message), self.assertRaisesRegex(SystemExit, message):

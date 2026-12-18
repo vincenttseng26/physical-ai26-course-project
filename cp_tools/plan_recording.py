@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Choose the seed of a recording before making it: which one fills the cells that a dataset still lacks first?
+"""Plan a recording before making it: how many episodes does it need, and which seed fills the missing cells first?
 
 The start positions of a recording follow from its seed (analysis/attempt_starts.py), so its coverage can be computed
 without the simulator. For every candidate seed, this script adds the replayed starts, one attempt after the other, to
@@ -7,11 +7,15 @@ the episodes that already exist, and reports after how many attempts every cell 
 
 It checks the two kinds of requirement that depend on the cup positions (object position and relative position).
 Lighting and wording are drawn independently and are checked after the recording. It assumes that every attempt is
-saved, so leave a margin for the attempts the controller fails. Needs an NVIDIA GPU, as attempt_starts.py does.
+saved, so leave a margin for the attempts the controller fails. Ranking seeds needs an NVIDIA GPU, as attempt_starts.py does.
+
+--chance needs no GPU. It simulates many recordings with random starts and gives the share of them that fill every
+cell, i.e. the probability that a recording of this size meets the requirements when its seed is not chosen.
 
 Usage:
   python cp_tools/plan_recording.py --specs my_specs/cup_stacking/{object_pose,relative_position}.ttl \
       --existing datasets/<user>/cupstack_it2 --seeds 5-60 --attempts 200 [--offset 0.16]
+  python cp_tools/plan_recording.py --specs my_specs/cup_stacking/object_pose.ttl --chance 135,200 [--offset 0.10]
 """
 from __future__ import annotations
 
@@ -117,6 +121,31 @@ def attempts_needed(grids: list[Grid], existing: np.ndarray, starts: np.ndarray)
     return needed
 
 
+def random_starts(rng: np.random.Generator, n: int, cfg: dict) -> np.ndarray:
+    """(n, 4) starts with the distribution of replay_starts, but not those of a certain recording: cups that are too
+    close are drawn again until they are not (the task gives up after 5 times, which happens once in a million starts)."""
+    nominal = np.array([*cfg["BLUE_CUP_NOMINAL_POS"][:2], *cfg["PINK_CUP_NOMINAL_POS"][:2]])
+    starts = np.empty((0, 4))
+    while len(starts) < n:
+        drawn = nominal + rng.uniform(*cfg["CUP_XY_OFFSET_RANGE"], (n, 4))
+        apart = np.hypot(*(drawn[:, :2] - drawn[:, 2:]).T) >= cfg["CUP_MIN_DISTANCE"]
+        starts = np.concatenate([starts, drawn[apart]])
+    return starts[:n]
+
+
+def chance_to_fill(grids: list[Grid], existing: np.ndarray, n: int, cfg: dict, repeats: int = 10_000) -> float:
+    """Probability that n random episodes complete every requirement together with ``existing``."""
+    starts = random_starts(np.random.default_rng(0), n * repeats, cfg)
+    recording = np.repeat(np.arange(repeats), n)
+    complete = np.ones(repeats, bool)
+    for grid in grids:
+        size, cells = grid.bins[0] * grid.bins[1], grid.cells(starts)
+        inside = cells >= 0
+        new = np.bincount(recording[inside] * size + cells[inside], minlength=repeats * size).reshape(repeats, size)
+        complete &= ((new + counts(grid, existing))[:, grid.required()] >= grid.minimum).all(axis=1)
+    return float(complete.mean())
+
+
 def parse_seeds(text: str) -> list[int]:
     seeds = []
     for part in text.split(","):
@@ -129,19 +158,28 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--specs", nargs="+", type=Path, required=True)
     ap.add_argument("--existing", nargs="*", type=Path, default=[], help="datasets the recording will be merged with")
-    ap.add_argument("--seeds", required=True, help="candidates, e.g. 5-60 or 5,9,12")
+    ap.add_argument("--seeds", help="candidates to rank, e.g. 5-60 or 5,9,12")
     ap.add_argument("--attempts", type=int, default=200, help="most attempts to consider per seed")
+    ap.add_argument("--chance", help="numbers of random episodes, e.g. 135,200: how likely does each fill every cell?")
     ap.add_argument("--offset", type=float, help="cup offset of the recording task in m (default: that of v1 and v2)")
     ap.add_argument("--json", type=Path)
     args = ap.parse_args(argv)
+    if not (args.seeds or args.chance):
+        ap.error("give --seeds, --chance or both")
     cfg = env_constants()
     if args.offset:
         cfg["CUP_XY_OFFSET_RANGE"] = (-args.offset, args.offset)
     grids = read_grids(args.specs)
     existing = np.concatenate([np.empty((0, 4)), *(dataset_starts(d)[COLUMNS].to_numpy(float) for d in args.existing)])
     print(f"{len(existing)} existing episodes; cup offsets +-{100 * cfg['CUP_XY_OFFSET_RANGE'][1]:.0f} cm")
+    sample = random_starts(np.random.default_rng(0), 200_000, cfg)
     for grid in grids:
-        print(f"  {grid.name}: {missing(grid, existing)} of {len(grid.required())} cells below {grid.minimum} episodes")
+        print(f"  {grid.name}: {missing(grid, existing)} of {len(grid.required())} cells below {grid.minimum} episodes; "
+              f"{(grid.cells(sample) >= 0).mean():.0%} of the random starts lie in its range")
+    for n in map(int, args.chance.split(",") if args.chance else []):
+        print(f"  {n} random episodes fill every cell with a probability of {chance_to_fill(grids, existing, n, cfg):.0%}")
+    if not args.seeds:
+        return 0
     rows = []
     for seed in parse_seeds(args.seeds):
         starts = replay_starts(seed, args.attempts, cfg)

@@ -36,7 +36,7 @@ from 2 to 3, p = 0.029; from 3 to 4, p = 0.21; from 2 to 4, p < 0.001.
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
 | `cp_tools/drop_episodes.py` | Deletes episodes without touching the images of the others. LeRobot 0.4.4 encodes every video file that held a deleted episode again, which made our images about 10 % less sharp. Tests: `tests/test_drop_episodes.py`. |
 | `cp_tools/analysis/` | Scripts behind the report's tables and figures: coverage of the datasets, success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
-| `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
+| `cp_tools/plan_recording.py` | Plans a recording: how likely do N random episodes fill every cell of a spec, and which seed fills the cells that the existing datasets still lack after the fewest attempts? |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, also the failed ones that the recorder does not save: to film them, or to record them anew. Tests: `tests/test_replay_attempts.py`. |
 | `cp_tools/eval/cup_stacking_range_eval.py` | Range test: the public evaluation with cup offsets of ±15 cm instead of ±10 cm, to see how far a policy works outside its training range (±11 cm). |
 | `cp_tools/eval/cup_stacking_one_axis_eval.py` | One-axis test: the public evaluation, but only the cup positions or only the lighting leave the range of iteration 1's recording, to see which of the two its policy fails on. |
@@ -158,6 +158,15 @@ uv run python cp_tools/plan_recording.py --specs my_specs/cup_stacking/{object_p
 ```
 
 We wrote it after iteration 3 had been recorded; the seeds above were not chosen with it.
+
+The same script tells how many episodes a recording needs when its seed is not chosen (no GPU needed). With our ranges, 135
+random episodes fill all 32 position cells with a probability of 32 %, 200 episodes with 90 %. With the cup offsets of the
+evaluation, it also shows that 89 % of the evaluation starts lie in the range of our relative-position spec:
+
+```bash
+uv run python cp_tools/plan_recording.py --specs my_specs/cup_stacking/object_pose.ttl --chance 135,200
+uv run python cp_tools/plan_recording.py --specs my_specs/cup_stacking/relative_position.ttl --offset 0.10 --chance 200
+```
 
 ### 2. Quality control and verification
 

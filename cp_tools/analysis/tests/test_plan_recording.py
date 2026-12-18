@@ -5,11 +5,13 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -90,6 +92,38 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(code, 0)
         got = [(r["seed"], r["attempts_needed"], r["cells_missing_after_all"]) for r in json.loads(out.read_text())]
         self.assertEqual(got, [(2, 3, 0), (3, 4, 0), (1, None, 1), (4, None, 1)])
+
+    def test_random_starts_follow_the_rules_of_the_task(self):
+        cfg = {**pr.env_constants(), "CUP_XY_OFFSET_RANGE": (-0.1, 0.1)}
+        starts = pr.random_starts(np.random.default_rng(1), 20_000, cfg)
+        offsets = starts - [*cfg["BLUE_CUP_NOMINAL_POS"][:2], *cfg["PINK_CUP_NOMINAL_POS"][:2]]
+        self.assertEqual(starts.shape, (20_000, 4))
+        self.assertLessEqual(np.abs(offsets).max(), 0.1 + 1e-9)
+        np.testing.assert_array_less(0.098, np.abs(offsets).max(axis=0))  # the whole range is used
+        distance = np.hypot(starts[:, 2] - starts[:, 0], starts[:, 3] - starts[:, 1])
+        self.assertGreaterEqual(distance.min(), cfg["CUP_MIN_DISTANCE"])
+        self.assertLess(distance.min(), cfg["CUP_MIN_DISTANCE"] + 0.002)
+
+    def test_chance_to_fill(self):
+        # two cells that a start falls into with probability 1/2 each: 4 episodes give 2 and 2 in 6 of 16 cases
+        half = pr.Grid("blue_cup", "blue_cup", None, (8.8, 9.0), (6.38, 6.58), (2, 1), 2)
+        cfg = {"BLUE_CUP_NOMINAL_POS": (8.9, 6.48, 0), "PINK_CUP_NOMINAL_POS": (9.1, 6.48, 0),
+               "CUP_XY_OFFSET_RANGE": (-0.1, 0.1), "CUP_MIN_DISTANCE": 0.0}
+        none, one = np.empty((0, 4)), np.array([[8.85, 6.5, 9.1, 6.5]])
+        self.assertAlmostEqual(pr.chance_to_fill([half], none, 4, cfg), 6 / 16, delta=0.015)
+        self.assertAlmostEqual(pr.chance_to_fill([half], one, 4, cfg), 10 / 16, delta=0.015)  # the other cell needs 2 or 3 of the 4
+        self.assertEqual(pr.chance_to_fill([half], none, 3, cfg), 0)
+        never = pr.Grid("pink_cup", "pink_cup", None, (9.3, 9.4), (6.38, 6.58), (1, 1), 1)  # outside the range of the starts
+        self.assertEqual(pr.chance_to_fill([half, never], none, 4, cfg), 0)
+
+    def test_chance_needs_neither_seeds_nor_gpu(self):
+        out = io.StringIO()
+        with mock.patch.object(pr, "replay_starts", side_effect=AssertionError("needs a GPU")), redirect_stdout(out):
+            self.assertEqual(pr.main(["--specs", str(self.spec), "--chance", "1,60"]), 0)
+        self.assertIn("\n  1 random episodes fill every cell with a probability of 0%\n", out.getvalue())
+        self.assertIn("\n  60 random episodes fill every cell with a probability of 100%\n", out.getvalue())
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            pr.main(["--specs", str(self.spec)])
 
     def test_offset_replaces_the_recording_range(self):
         seen = {}

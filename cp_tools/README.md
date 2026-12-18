@@ -18,7 +18,7 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 | `packages/data_verification/src/data_verification/axes/relative_position/` | A fourth verification axis: episodes per cell of the offset between two objects. The provided position axis checks each object on its own. Guide: [Relative Position](../docs/relative_position.md); templates: `specs/<task>/relative_position.ttl`; tests: `tests/test_relative_position.py`. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
-| `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
+| `cp_tools/analysis/` | Scripts behind the report's tables and figures: coverage of the datasets, success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
 | `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, with video, also the failed ones that the recorder does not save. |
 | `cp_tools/eval/cup_stacking_range_eval.py` | Range test: the public evaluation with cup offsets of ±15 cm instead of ±10 cm, to see how far a policy works outside its training range (±11 cm). |
@@ -184,6 +184,9 @@ uv run python scripts/store.py compare --store "stores/cupstack_${NAME}" \
 
 ```bash
 A=cp_tools/analysis; S=my_specs/cup_stacking
+# episodes per cell of every requirement, one row per dataset (reads the stores of step 2)
+python $A/coverage_overview.py --store "Iteration 1" stores/cupstack_it1 --store "Iteration 2" stores/cupstack_it2 \
+    --out outputs/analysis/coverage.png
 python $A/summarize_rollout.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outputs/analysis \
     --pose-spec $S/object_pose.ttl --light-spec $S/image_augmentation.ttl
 python $A/paired_compare.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outputs/analysis \

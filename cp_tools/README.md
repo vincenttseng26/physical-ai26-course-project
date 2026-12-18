@@ -10,11 +10,13 @@ reproduce both iterations. The provided `HCIS-CupStacking-SingleArm-v0` task, th
 |---|---|
 | `packages/simulator/src/simulator/tasks/cup_stacking/cup_stacking_wide_env_cfg.py` | Recording task `HCIS-CupStacking-SingleArm-v1`: same scene as v0, but cup positions, lighting and wording are randomized over the evaluation ranges plus a small margin. |
 | `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
-| `scripts/datagen/generate.py` | Registers v1 with that state machine. |
+| same file | `CupStackingPlaceStateMachine`, used by task `HCIS-CupStacking-SingleArm-v2` only (v2 is the v1 environment). It carries until the cup itself is above the pink cup and at rest, lowers until contact, opens the gripper with the hand at rest, and only then moves up. |
+| `scripts/datagen/generate.py` | Registers v1 and v2 with their state machines. |
 | `my_specs/cup_stacking/*.ttl` | Our requirement for the three axes: object position, lighting, wording. It covers the evaluation distribution. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
-| `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, loss curves. Tests in `tests/`. |
+| `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, rollout stills, loss curves. Tests in `tests/`. |
+| `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, with video, also the failed ones that the recorder does not save. |
 | `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
 
 The audit exists because the provided v0 state machine accepts an episode when the blue cup is within
@@ -75,16 +77,34 @@ record HCIS-CupStacking-SingleArm-v0 2 80  2 cupstack_it1_default_b
 # Iteration 2: evaluation-covering configuration
 record HCIS-CupStacking-SingleArm-v1 1 80  3 cupstack_it2_wide_a
 record HCIS-CupStacking-SingleArm-v1 1 80  4 cupstack_it2_wide_b
+# Iteration 3: same start states as iteration 2, controller that sets the cup down before letting go
+record HCIS-CupStacking-SingleArm-v2 1 80  3 cupstack_it3_place_a
+record HCIS-CupStacking-SingleArm-v2 1 80  4 cupstack_it3_place_b
 ```
 
 `--num_demos` counts attempts, not saved episodes. v1 uses one environment because parallel
-environments share one phase timeline, and the slowest one would set the pace for all.
+environments share one phase timeline, and the slowest one would set the pace for all. The number of
+environments also changes the images: with two of them, the front view of the same start state was
+brighter by 6 and 10 gray levels on average in the two episodes we compared.
+
+A failed attempt is not saved, but its start state follows from the seed and its number in the
+`[Data Usage]` lines, so it can be run again:
+
+```bash
+REPLAY_ATTEMPTS=11,15,25 ROLLOUT_RECORD_DIR=outputs/replay/it2_a python cp_tools/replay_attempts.py \
+    --task HCIS-CupStacking-SingleArm-v1 --seed 3 --device cuda --enable_cameras --headless --step_hz 1000
+```
+
+With `--task HCIS-CupStacking-SingleArm-v2`, the same command runs the v2 controller from the same
+start states. This is how we found and checked the change in v2: v1 failed in all 12 attempts that had
+failed in the recording, v2 succeeded in all 12.
 
 ### 2. Quality control and verification
 
 ```bash
 cp_tools/qc_dataset.sh cupstack_it1 cupstack_it1_default cupstack_it1_default_b
 cp_tools/qc_dataset.sh cupstack_it2 cupstack_it2_wide_a cupstack_it2_wide_b
+cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b
 ```
 
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
@@ -96,7 +116,7 @@ Same settings for every iteration; only the dataset changes.
 
 ```bash
 export HF_LEROBOT_HOME="$PWD/datasets"
-NAME=it1   # then it2
+NAME=it1   # then it2, it3
 uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub=false \
     --dataset.repo_id="${HF_USER}/cupstack_${NAME}" --dataset.root="datasets/${HF_USER}/cupstack_${NAME}" \
     --batch_size=8 --steps=100000 --save_freq=20000 --log_freq=200 --seed=1000 \
@@ -108,6 +128,7 @@ uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub
 We always evaluate the last checkpoint, so no checkpoint is selected by its evaluation result.
 
 ```bash
+export OMP_NUM_THREADS=4
 ROLLOUT_RECORD_DIR="outputs/rollout_record/act_${NAME}" python cp_tools/rollout_record.py \
     --task=eval/cup_stacking_eval.py --policy_type=lerobot-act \
     --policy_checkpoint_path="outputs/train/act_${NAME}/checkpoints/last/pretrained_model" \
@@ -115,7 +136,9 @@ ROLLOUT_RECORD_DIR="outputs/rollout_record/act_${NAME}" python cp_tools/rollout_
 ```
 
 `rollout_record.py` passes every flag to `scripts/rollout.py`. To evaluate without recording, call
-`scripts/rollout.py` with the same flags.
+`scripts/rollout.py` with the same flags. `OMP_NUM_THREADS=4` only affects the speed: `rollout.py`
+prepares the images on the CPU in every step, and with PyTorch's default of one thread per core this
+took most of the time on our busy 20-core machine (about 5 steps/s instead of 28).
 
 With a fixed seed, episode *i* starts from the same cup positions, lighting and wording for every
 policy, so two rollouts can be compared episode by episode.
@@ -139,6 +162,10 @@ python $A/paired_compare.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outpu
     --coverage-dataset "datasets/${HF_USER}/cupstack_it1" --spec $S/object_pose.ttl $S/image_augmentation.ttl
 python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it1 --out outputs/analysis \
     --dataset "datasets/${HF_USER}/cupstack_it1"
+python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
+    --out outputs/analysis/loss.png --logy
+# four stills (reach, grasp, transport, place) of one recorded episode
+python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outputs/analysis/stills
 ```
 
 ## Known issues in the course repository

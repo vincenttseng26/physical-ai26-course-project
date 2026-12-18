@@ -495,7 +495,7 @@ class CupStackingStrictStateMachine(CupStackingStateMachine):
 
     def __init__(self) -> None:
         super().__init__()
-        assert len(self.PHASE_LIMITS) == len(self._events_dt)
+        assert len(self.PHASE_LIMITS) >= len(self._events_dt)  # a subclass may add phases
         # _events_dt[0] stays 160: it is the interpolation length of phase 0.
         self._last_err: float | None = None
         self._phase_steps: list[int] = []
@@ -524,10 +524,98 @@ class CupStackingStrictStateMachine(CupStackingStateMachine):
             self._episode_done = True
             capped = [i for i, (n, (lo, hi, tol)) in enumerate(zip(self._phase_steps, self.PHASE_LIMITS))
                       if tol is not None and n >= hi]
-            print(f"[CupStackingStrictStateMachine] phase steps {self._phase_steps} "
+            print(f"[{type(self).__name__}] phase steps {self._phase_steps} "
                   f"(total {sum(self._phase_steps)}), capped phases {capped}")
 
     def reset(self) -> None:
         super().reset()
         self._last_err = None
         self._phase_steps = []
+
+
+class CupStackingPlaceStateMachine(CupStackingStrictStateMachine):
+    """Sets the blue cup down before letting go of it (task v2). Picking it up is the same as in v1.
+
+    Replaying failed v1 attempts (cp_tools/replay_attempts.py) showed the same sequence each time. Carrying
+    ended while the hand was still moving, so the cup overshot the pink cup by about 1 cm. Lowering ended after
+    its fixed 40 steps, up to 1.1 cm above the stacked height. The hand, centered on the pink cup, then opened and
+    rose at once and tipped the off-center blue cup over. From phase 4 on, this class
+
+    * steers the blue cup, not the hand, to the axis of the pink cup;
+    * ends carrying once the cup is within 5 mm of its target and has slowed down;
+    * lowers until the cup rests on the pink cup;
+    * opens the gripper with the hand at rest, then rises centered on the blue cup.
+
+    Random draws are the same as in v1, so a recording with the same seed has the same start states.
+    """
+
+    _CARRY = 4
+    _LOWER = 5
+    _OPEN = 6
+
+    # Height of the blue cup's root above the pink cup's, in m.
+    CARRY_HEIGHT = 0.17
+    STACKED_HEIGHT = 0.0922  # measured after release, sd 0.0002
+    PRESS = 0.003  # lowering aims this far below the stacked height, so the cup makes contact
+    REST_SPEED = 0.0005  # m per step: a cup slower than this has stopped
+
+    # Worst case 1000 steps = 16.7 s, inside the 20 s graded episode.
+    PHASE_LIMITS: tuple[tuple[int, int, float | None], ...] = (
+        *CupStackingStrictStateMachine.PHASE_LIMITS[:4],  # 0 hover, 1 approach, 2 close, 3 lift
+        (40, 260, 0.005),  # 4 carry the cup above the pink cup
+        (20, 120, 0.002),  # 5 lower it onto the pink cup
+        (15, 15, None),  # 6 open the gripper, hand at rest
+        (65, 65, None),  # 7 move up, centered on the blue cup
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._prev_blue_pos_w: torch.Tensor | None = None
+        self._open_hand_pos_w: torch.Tensor | None = None
+
+    def get_action(self, env) -> torch.Tensor:
+        if self._event < self._CARRY:
+            return super().get_action(env)
+
+        robot = env.scene["robot"]
+        hand_pos_w = self._ee_pos_w(robot)
+        blue_cup_pos_w = env.scene[_BLUE_CUP_NAME].data.root_pos_w.clone()
+        pink_cup_pos_w = env.scene[_PINK_CUP_NAME].data.root_pos_w.clone()
+        gripper = _GRIPPER_OPEN
+
+        if self._event in (self._CARRY, self._LOWER):
+            gripper = _GRIPPER_CLOSE
+            cup_error = pink_cup_pos_w - blue_cup_pos_w
+            if self._event == self._CARRY:
+                cup_error[:, 2] += self.CARRY_HEIGHT
+                err = torch.linalg.norm(cup_error, dim=-1)
+            else:
+                err = -(cup_error[:, 2] + self.STACKED_HEIGHT)  # how far the cup still is above the stacked height
+                cup_error[:, 2] += self.STACKED_HEIGHT - self.PRESS
+            target_pos_w = hand_pos_w + cup_error
+            self._last_err = self._error_at_rest(err, blue_cup_pos_w)
+        elif self._event == self._OPEN:
+            if self._step_count == 0:
+                self._open_hand_pos_w = hand_pos_w.clone()
+            target_pos_w = self._open_hand_pos_w
+        else:
+            target_pos_w = blue_cup_pos_w.clone()
+            target_pos_w[:, 2] = pink_cup_pos_w[:, 2] + _LIFT_Z_OFFSET
+
+        target_quat_w = self._gripper_down_quat_w(robot, env.num_envs, env.device, robot.data.root_quat_w.dtype)
+        return self._joint_position_franka_action(
+            env, target_pos_w, target_quat_w, _constant_gripper(env.num_envs, env.device, gripper)
+        )
+
+    def _error_at_rest(self, err: torch.Tensor, blue_cup_pos_w: torch.Tensor) -> float:
+        """Largest error over the envs; infinite while a cup still moves, so that the phase goes on."""
+        previous, self._prev_blue_pos_w = self._prev_blue_pos_w, blue_cup_pos_w
+        if previous is None:
+            return math.inf
+        speed = torch.linalg.norm(blue_cup_pos_w - previous, dim=-1).max().item()
+        return float(err.max().item()) if speed <= self.REST_SPEED else math.inf
+
+    def reset(self) -> None:
+        super().reset()
+        self._prev_blue_pos_w = None
+        self._open_hand_pos_w = None

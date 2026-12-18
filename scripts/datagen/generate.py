@@ -66,7 +66,11 @@ from isaaclab.managers import DatasetExportMode, TerminationTermCfg
 from isaaclab_tasks.utils import parse_env_cfg
 from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorderManager
 
-from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine, CupStackingStrictStateMachine
+from simulator.datagen.state_machine.cup_stacking import (
+    CupStackingPlaceStateMachine,
+    CupStackingStateMachine,
+    CupStackingStrictStateMachine,
+)
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
 
@@ -77,6 +81,8 @@ TASK_REGISTRY = {
     # --use_lerobot_recorder only episodes passing the graded success term are saved (the HDF5
     # path exports every episode, as for all tasks).
     "HCIS-CupStacking-SingleArm-v1": (CupStackingStrictStateMachine, "keyboard"),
+    # Iteration-3 variant: the v1 environment with a controller that sets the cup down before letting go.
+    "HCIS-CupStacking-SingleArm-v2": (CupStackingPlaceStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
 }

@@ -251,6 +251,12 @@ python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration
 # range test: success by which cup starts outside the training range, and by how far
 python $A/range_test.py <range_it2.jsonl> <range_it3.jsonl> --labels "Iteration 2" "Iteration 3" \
     --out outputs/analysis
+# where the hand goes when a cup starts outside the positions of the training data (failure_modes.py first)
+python $A/extrapolation.py --out outputs/analysis \
+    --policy "Iteration 1" outputs/analysis/failure_modes_it1.csv outputs/rollout_record/act_it1 \
+        "datasets/${HF_USER}/cupstack_it1" \
+    --policy "Iteration 2, range test" outputs/analysis/failure_modes_range_it2.csv outputs/rollout_record/range_it2 \
+        "datasets/${HF_USER}/cupstack_it2"
 # one-axis test: does iteration 1 fail on the new cup positions or on the new lighting?
 python $A/one_axis.py --neither <recording_task_it1.jsonl> --lighting <only_lighting_it1.jsonl> \
     --positions <only_positions_it1.jsonl> --both <public_it1.jsonl> --out outputs/analysis

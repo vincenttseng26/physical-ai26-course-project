@@ -12,11 +12,13 @@ reproduce all three iterations. The provided `HCIS-CupStacking-SingleArm-v0` tas
 | `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
 | same file | `CupStackingPlaceStateMachine`, used by task `HCIS-CupStacking-SingleArm-v2` only (v2 is the v1 environment). It carries until the cup itself is above the pink cup and at rest, lowers until contact, opens the gripper with the hand at rest, and only then moves up. |
 | `scripts/datagen/generate.py` | Registers v1 and v2 with their state machines. |
-| `my_specs/cup_stacking/*.ttl` | Our requirement for the three axes: object position, lighting, wording. It covers the evaluation distribution. |
+| `my_specs/cup_stacking/*.ttl` | Our requirements: object position, lighting and wording over the evaluation distribution, and the position of the two cups relative to each other. |
+| `packages/data_verification/src/data_verification/axes/relative_position/` | A fourth verification axis: episodes per cell of the offset between two objects. The provided position axis checks each object on its own. Guide: [Relative Position](../docs/relative_position.md); templates: `specs/<task>/relative_position.ttl`; tests: `tests/test_relative_position.py`. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
 | `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, with video, also the failed ones that the recorder does not save. |
+| `cp_tools/eval/cup_stacking_range_eval.py` | Range test: the public evaluation with cup offsets of ±15 cm instead of ±10 cm, to see how far a policy works outside its training range (±11 cm). |
 | `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
 
 The audit exists because the provided v0 state machine accepts an episode when the blue cup is within
@@ -112,6 +114,13 @@ cp_tools/qc_dataset.sh cupstack_it3 cupstack_it3_place_a cupstack_it3_place_b cu
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
 `outputs/qc/<name>/`, the store to `stores/<name>/`.
 
+The script checks the three axes of the course. All four specs at once, with the relative position of the cups:
+
+```bash
+uv run python scripts/store.py verify --store stores/cupstack_it2 \
+    --spec my_specs/cup_stacking/{object_pose,image_augmentation,object_property,relative_position}.ttl
+```
+
 ### 3. Train
 
 Same settings for every iteration; only the dataset changes.
@@ -145,12 +154,15 @@ took most of the time on our busy 20-core machine (about 5 steps/s instead of 28
 With a fixed seed, episode *i* starts from the same cup positions, lighting and wording for every
 policy, so two rollouts can be compared episode by episode.
 
+Range test: the same command with `--task=cp_tools/eval/cup_stacking_range_eval.py` and another
+`ROLLOUT_RECORD_DIR`. Episode *i* keeps the lighting and wording of the public evaluation; its cup
+offsets are 1.5 times as large.
+
 ### 5. Compare a rollout with its training dataset
 
 ```bash
 uv run python scripts/store.py compare --store "stores/cupstack_${NAME}" \
-    --spec my_specs/cup_stacking/object_pose.ttl my_specs/cup_stacking/image_augmentation.ttl \
-           my_specs/cup_stacking/object_property.ttl \
+    --spec my_specs/cup_stacking/{object_pose,image_augmentation,object_property,relative_position}.ttl \
     --rollout-log outputs/rollout/<timestamp>.jsonl
 ```
 
@@ -164,14 +176,27 @@ python $A/paired_compare.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outpu
     --coverage-dataset "datasets/${HF_USER}/cupstack_it1" --spec $S/object_pose.ttl $S/image_augmentation.ttl
 python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it1 --out outputs/analysis \
     --dataset "datasets/${HF_USER}/cupstack_it1"
+# grasp error against the distance to the nearest demonstration, one panel per rollout
+python $A/plot_grasp_error.py outputs/analysis/failure_modes_it1.csv outputs/analysis/failure_modes_it2.csv \
+    --labels "iteration 1" "iteration 2" --out outputs/analysis/grasp_error.png
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
-# where the recording controller fails: start positions of all attempts, also the unsaved ones (needs a GPU)
+# range test: success by which cup starts outside the training range, and by how far
+python $A/range_test.py <range_it2.jsonl> <range_it3.jsonl> --labels "Iteration 2" "Iteration 3" \
+    --out outputs/analysis
+# where the recording controller fails: start positions of all attempts, also the unsaved ones (needs a GPU);
+# recordings that share seeds are also compared attempt by attempt
 D="datasets/${HF_USER}"
 python $A/attempt_starts.py --out outputs/analysis/recording \
     --recording "iteration 2" "3:80:$D/cupstack_it2_wide_a" "4:80:$D/cupstack_it2_wide_b" \
     --recording "iteration 3" "3:80:$D/cupstack_it3_place_a" "4:80:$D/cupstack_it3_place_b" \
                               "5:40:$D/cupstack_it3_place_c"
+# failed recordings and failed rollouts by the position of the pink cup relative to the blue cup
+python $A/relative_position.py --out outputs/analysis/relative_position.png \
+    --panel "Iteration 2: recording" outputs/analysis/recording/attempts_iteration_2.csv \
+    --panel "Iteration 2: evaluation" outputs/analysis/failure_modes_it2.csv \
+    --panel "Iteration 3: recording" outputs/analysis/recording/attempts_iteration_3.csv \
+    --panel "Iteration 3: evaluation" outputs/analysis/failure_modes_it3.csv
 # four stills (reach, grasp, transport, place) of one recorded episode
 python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outputs/analysis/stills
 ```
@@ -180,9 +205,9 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed, before and after our changes. The failing test,
-  `test_rollout_writes_log_after_each_reset`, looks for a source line that `scripts/rollout.py` no
-  longer contains.
+- `make test` reports 135 passed and 1 failed in the original repository, and 158 passed and 1 failed
+  with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
+  looks for a source line that `scripts/rollout.py` no longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as
   `8.80`. The text report and the stored findings are not affected, so `qc_dataset.sh` omits the flag.
 - `lerobot-edit-dataset --root` reads and writes different folders when merging. Set

@@ -1,0 +1,154 @@
+# Cup Stacking: additions to the course repository
+
+Everything our group added on top of the course repository for the Entry Level, and the commands that
+reproduce both iterations. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
+`eval/`, and the robot's joint damping and stiffness are unchanged.
+
+## What was added
+
+| Path | Purpose |
+|---|---|
+| `packages/simulator/src/simulator/tasks/cup_stacking/cup_stacking_wide_env_cfg.py` | Recording task `HCIS-CupStacking-SingleArm-v1`: same scene as v0, but cup positions, lighting and wording are randomized over the evaluation ranges plus a small margin. |
+| `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
+| `scripts/datagen/generate.py` | Registers v1 with that state machine. |
+| `my_specs/cup_stacking/*.ttl` | Our requirement for the three axes: object position, lighting, wording. It covers the evaluation distribution. |
+| `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term. Reads the parquet files only. |
+| `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
+| `cp_tools/analysis/` | Scripts behind the report's tables and figures: success rates, paired comparison of two rollouts, failure modes, loss curves. Tests in `tests/`. |
+| `cp_tools/rollout_record.py` | Runs `scripts/rollout.py` unchanged and records, per episode, the two camera views and the cup and hand positions. Used for the rollout figures and the failure analysis. |
+
+The audit exists because the provided v0 state machine accepts an episode when the blue cup is within
+5 cm of the pink cup in x and y, without a height check. The graded term requires 2 cm and a height
+difference of 8 to 10 cm.
+
+## Setup
+
+Install both environments as in [Getting Started](../docs/getting_started.md):
+
+```bash
+make install-gen     # general environment, .venv
+make install-sim     # simulator environment, .venv-sim
+```
+
+If `make install-sim` times out while downloading Isaac Sim, run it again with
+`UV_HTTP_TIMEOUT=600 UV_HTTP_RETRIES=8`.
+
+### RTX 50-series GPUs
+
+`uv.lock` pins the PyPI build of `torch==2.7.0`, which is built for CUDA 12.6 and has no kernels for
+these GPUs. Training then stops with `no kernel image is available for execution on the device`.
+Replace the two packages in the general environment:
+
+```bash
+uv pip install --python .venv/bin/python --index-strategy unsafe-best-match \
+    --extra-index-url https://download.pytorch.org/whl/cu128 \
+    "torch==2.7.0+cu128" "torchvision==0.22.0+cu128"
+export UV_NO_SYNC=1   # in every shell that calls `uv run`; otherwise uv restores the locked build
+```
+
+The simulator environment already uses the CUDA 12.8 build.
+
+Versions used: Isaac Sim 5.1.0, Isaac Lab 0.54.3, LeIsaac 0.4.0, LeRobot 0.4.4, PyTorch 2.7.0+cu128,
+Ubuntu 24.04, NVIDIA driver 580.126, RTX 5080 16 GB.
+
+## Reproduce
+
+Run everything from the repository root. Steps 1 and 4 run in the simulator shell (`make launch-sim`
+opens it, `exit` leaves it), the other steps in the general shell (`make launch-gen`). Set this in
+both:
+
+```bash
+export HF_USER=vincenttseng26
+```
+
+### 1. Record (simulator shell)
+
+```bash
+record() {  # task, num_envs, attempts, seed, dataset name
+    python scripts/datagen/generate.py --task "$1" --num_envs "$2" --num_demos "$3" --seed "$4" \
+        --device cuda --enable_cameras --headless --record --use_lerobot_recorder \
+        --lerobot_dataset_repo_id "${HF_USER}/$5" --step_hz 1000
+}
+# Iteration 1: provided configuration
+record HCIS-CupStacking-SingleArm-v0 2 120 1 cupstack_it1_default
+record HCIS-CupStacking-SingleArm-v0 2 80  2 cupstack_it1_default_b
+# Iteration 2: evaluation-covering configuration
+record HCIS-CupStacking-SingleArm-v1 1 80  3 cupstack_it2_wide_a
+record HCIS-CupStacking-SingleArm-v1 1 80  4 cupstack_it2_wide_b
+```
+
+`--num_demos` counts attempts, not saved episodes. v1 uses one environment because parallel
+environments share one phase timeline, and the slowest one would set the pace for all.
+
+### 2. Quality control and verification
+
+```bash
+cp_tools/qc_dataset.sh cupstack_it1 cupstack_it1_default cupstack_it1_default_b
+cp_tools/qc_dataset.sh cupstack_it2 cupstack_it2_wide_a cupstack_it2_wide_b
+```
+
+The script refuses to overwrite existing outputs. Logs and the verification report are written to
+`outputs/qc/<name>/`, the store to `stores/<name>/`.
+
+### 3. Train
+
+Same settings for every iteration; only the dataset changes.
+
+```bash
+export HF_LEROBOT_HOME="$PWD/datasets"
+NAME=it1   # then it2
+uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub=false \
+    --dataset.repo_id="${HF_USER}/cupstack_${NAME}" --dataset.root="datasets/${HF_USER}/cupstack_${NAME}" \
+    --batch_size=8 --steps=100000 --save_freq=20000 --log_freq=200 --seed=1000 \
+    --output_dir="outputs/train/act_${NAME}" --job_name="act_${NAME}"
+```
+
+### 4. Evaluate (simulator shell)
+
+We always evaluate the last checkpoint, so no checkpoint is selected by its evaluation result.
+
+```bash
+ROLLOUT_RECORD_DIR="outputs/rollout_record/act_${NAME}" python cp_tools/rollout_record.py \
+    --task=eval/cup_stacking_eval.py --policy_type=lerobot-act \
+    --policy_checkpoint_path="outputs/train/act_${NAME}/checkpoints/last/pretrained_model" \
+    --device=cuda --enable_cameras --headless --eval_rounds=100 --seed=42
+```
+
+`rollout_record.py` passes every flag to `scripts/rollout.py`. To evaluate without recording, call
+`scripts/rollout.py` with the same flags.
+
+With a fixed seed, episode *i* starts from the same cup positions, lighting and wording for every
+policy, so two rollouts can be compared episode by episode.
+
+### 5. Compare a rollout with its training dataset
+
+```bash
+uv run python scripts/store.py compare --store "stores/cupstack_${NAME}" \
+    --spec my_specs/cup_stacking/object_pose.ttl my_specs/cup_stacking/image_augmentation.ttl \
+           my_specs/cup_stacking/object_property.ttl \
+    --rollout-log outputs/rollout/<timestamp>.jsonl
+```
+
+### 6. Tables and figures of the report
+
+```bash
+A=cp_tools/analysis; S=my_specs/cup_stacking
+python $A/summarize_rollout.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outputs/analysis \
+    --pose-spec $S/object_pose.ttl --light-spec $S/image_augmentation.ttl
+python $A/paired_compare.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outputs/analysis \
+    --coverage-dataset "datasets/${HF_USER}/cupstack_it1" --spec $S/object_pose.ttl $S/image_augmentation.ttl
+python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it1 --out outputs/analysis \
+    --dataset "datasets/${HF_USER}/cupstack_it1"
+```
+
+## Known issues in the course repository
+
+Seen at commit `60e3e6e`; we did not change the affected files.
+
+- `make test` reports 135 passed and 1 failed, before and after our changes. The failing test,
+  `test_rollout_writes_log_after_each_reset`, looks for a source line that `scripts/rollout.py` no
+  longer contains.
+- `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as
+  `8.80`. The text report and the stored findings are not affected, so `qc_dataset.sh` omits the flag.
+- `lerobot-edit-dataset --root` reads and writes different folders when merging. Set
+  `HF_LEROBOT_HOME` instead, as `qc_dataset.sh` does.

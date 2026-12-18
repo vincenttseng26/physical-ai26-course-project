@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Tests of failure_modes.py: synthetic traces for every mode, then real demonstrations.
+
+  .venv/bin/python -I cp_tools/analysis/tests/test_failure_modes.py
+"""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import failure_modes as fm  # noqa: E402
+
+DEMOS = HERE.parents[2] / "datasets/vincenttseng26/cupstack_it1"
+TABLE = 0.95
+BLUE, PINK = np.array([8.85, 6.50]), np.array([9.10, 6.45])
+
+
+def make(end_xy, peak, end_height, closed_at_end, hand_at_end=True, push=0.0, offset=0.0):
+    """600 steps: hand reaches the cup at 200, closes at 220, carries to end_xy at 500, then holds or opens."""
+    t = 600
+    blue = np.tile([*BLUE, TABLE], (t, 1))
+    hand = np.tile([BLUE[0] + offset, BLUE[1], TABLE + 0.5], (t, 1))
+    hand[200:, 2] = TABLE + 0.08
+    act = np.ones((t, 8))
+    act[220:500, 7] = -1
+    act[500:, 7] = -1 if closed_at_end else 1
+    blue[220:, 0] += push
+    if peak:
+        blue[300:500, 2] = TABLE + peak
+        blue[500:, 2] = TABLE + end_height
+        for i in range(2):
+            blue[300:500, i] = np.linspace(BLUE[i], end_xy[i], 200)
+            blue[500:, i] = end_xy[i]
+        hand[300:, :2] = blue[300:, :2]
+        hand[300:, 2] = blue[300:, 2] + 0.08
+        if not hand_at_end:
+            hand[500:, 2] = TABLE + 0.4
+    return {"blue_cup": blue, "pink_cup": np.tile([*PINK, TABLE], (t, 1)), "hand": hand, "action": act}
+
+
+class TestModes(unittest.TestCase):
+    def check(self, trace, mode):
+        self.assertEqual(fm.analyse(trace)["mode"], mode)
+
+    def test_modes(self):
+        self.check(make(PINK, 0, 0, False), "cup untouched")
+        self.check(make(PINK, 0, 0, False, push=0.05), "cup pushed")
+        self.check(make(PINK, 0.25, 0.25, True), "held at time-out")
+        self.check(make(PINK + [0.03, 0], 0.25, 0.09, False, hand_at_end=False), "placed off target")
+        self.check(make(PINK + [0.12, 0], 0.25, 0.0, False, hand_at_end=False), "dropped")
+
+    def test_grasp_error(self):
+        r = fm.analyse(make(PINK, 0, 0, False, offset=0.03))
+        self.assertAlmostEqual(r["grasp_error_xy"], 0.03)
+        self.assertEqual(r["first_close_step"], 220)
+
+    def test_main_checks_log_and_traces(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            rec = [{"type": "header", "seed": 42}]
+            for i, (trace, ok) in enumerate([(make(PINK, 0.25, 0.09, False, hand_at_end=False), True),
+                                             (make(PINK, 0, 0, False), False)]):
+                np.savez(d / f"ep_{i:03d}.npz", terminated=ok, truncated=not ok, **trace)
+                rec.append({"type": "episode", "episode": i, "status": "succeeded" if ok else "failed",
+                            "factors": {"object_position": {"blue_cup": [*BLUE, TABLE], "pink_cup": [*PINK, TABLE]},
+                                        "lighting": {"rect_light": [5000, 5000]}},
+                            "instruction": "pick up the blue cup and place it on the pink cup."})
+            (d / "log.jsonl").write_text("\n".join(map(json.dumps, rec)))
+            self.assertEqual(fm.main([str(d / "log.jsonl"), str(d), "--out", str(d)]), 0)
+            res = json.loads((d / "failure_modes_run.json").read_text())
+            self.assertEqual((res["modes"]["success"], res["modes"]["cup untouched"]), (1, 1))
+            rec[1]["status"] = "failed"
+            (d / "log.jsonl").write_text("\n".join(map(json.dumps, rec)))
+            with self.assertRaises(SystemExit):
+                fm.main([str(d / "log.jsonl"), str(d), "--out", str(d)])
+
+    def test_demonstrations_are_grasped_and_placed(self):
+        """Recorded demonstrations: lifted, ending on the pink cup; the gripper closes at the cup."""
+        if not DEMOS.exists():
+            self.skipTest("demonstrations not on this machine")
+        cols = ["episode_index", "frame_index", "action", "object_position.blue_cup", "object_position.pink_cup"]
+        df = pd.concat([pd.read_parquet(f, columns=cols) for f in sorted((DEMOS / "data").rglob("*.parquet"))])
+        for ep, g in df.sort_values(["episode_index", "frame_index"]).groupby("episode_index"):
+            blue = np.stack(g["object_position.blue_cup"].to_numpy())
+            trace = {"blue_cup": blue, "pink_cup": np.stack(g["object_position.pink_cup"].to_numpy()),
+                     "action": np.stack(g["action"].to_numpy()),
+                     "hand": blue + [0, 0, 0.08]}  # the hand pose is not recorded; assume it follows the cup
+            r = fm.analyse(trace)
+            self.assertTrue(r["lifted"], ep)
+            self.assertEqual(r["mode"], "placed off target", ep)  # = resting on the pink cup; main() relabels successes
+            self.assertLess(r["final_xy_to_pink"], 0.03, ep)
+            self.assertIsNotNone(r["first_close_step"], ep)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

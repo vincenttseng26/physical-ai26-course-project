@@ -129,7 +129,7 @@ class TestReplayAttempts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             torch.manual_seed(3)
             env = FakeEnv(1, random_start=True)
-            ra.AttemptReplayer(env, Path(tmp), [1, 4, 9], video=False)
+            ra.AttemptReplayer(env, Path(tmp), ra.AttemptSkipper(env, [1, 4, 9]), video=False)
             replayed = self.record(env, 3)
             self.assertEqual(replayed, [recorded[i - 1] for i in (1, 4, 9)])
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["ep_001.npz", "ep_004.npz", "ep_009.npz"])

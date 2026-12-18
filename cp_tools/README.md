@@ -246,6 +246,9 @@ python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration
 # range test: success by which cup starts outside the training range, and by how far
 python $A/range_test.py <range_it2.jsonl> <range_it3.jsonl> --labels "Iteration 2" "Iteration 3" \
     --out outputs/analysis
+# one-axis test: does iteration 1 fail on the new cup positions or on the new lighting?
+python $A/one_axis.py --neither <recording_task_it1.jsonl> --lighting <only_lighting_it1.jsonl> \
+    --positions <only_positions_it1.jsonl> --both <public_it1.jsonl> --out outputs/analysis
 # where the recording controller fails: start positions of all attempts, also the unsaved ones (needs a GPU);
 # recordings that share seeds are also compared attempt by attempt
 D="datasets/${HF_USER}"

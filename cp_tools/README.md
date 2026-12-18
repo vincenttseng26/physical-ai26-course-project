@@ -19,6 +19,7 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 | `packages/data_verification/src/data_verification/axes/relative_position/` | A fourth verification axis: episodes per cell of the offset between two objects. The provided position axis checks each object on its own. Guide: [Relative Position](../docs/relative_position.md); templates: `specs/<task>/relative_position.ttl`; tests: `tests/test_relative_position.py`. |
 | `cp_tools/audit_cup_stacking.py` | Checks the final frame of every recorded episode against the graded success term and, with `--max-stop`, how long the gripper holds the lifted cup still. Reads the parquet files only. Tests: `tests/test_audit_cup_stacking.py`. |
 | `cp_tools/qc_dataset.sh` | Merge, audit, drop failing episodes, ingest, verify. |
+| `cp_tools/drop_episodes.py` | Deletes episodes without touching the images of the others. LeRobot 0.4.4 encodes every video file that held a deleted episode again, which made our images about 10 % less sharp. Tests: `tests/test_drop_episodes.py`. |
 | `cp_tools/analysis/` | Scripts behind the report's tables and figures: coverage of the datasets, success rates, paired comparison of two rollouts, failure modes, start positions of failed recording attempts, rollout stills, loss curves. Tests in `tests/`. |
 | `cp_tools/plan_recording.py` | Chooses the seed of a recording beforehand: replays the starts of many candidate seeds and reports after how many attempts each one fills the cells that the existing datasets still lack. |
 | `cp_tools/replay_attempts.py` | Runs chosen attempts of an earlier recording again, also the failed ones that the recorder does not save: to film them, or to record them anew. Tests: `tests/test_replay_attempts.py`. |
@@ -156,6 +157,10 @@ MAX_STOP=30 cp_tools/qc_dataset.sh cupstack_it4 cupstack_it4_recover_a cupstack_
 The script refuses to overwrite existing outputs. Logs and the verification report are written to
 `outputs/qc/<name>/`, the store to `stores/<name>/`.
 
+The datasets of iterations 2 to 4 hold the recorded videos unchanged. That of iteration 1 was built with LeRobot's own
+function for deleting an episode, before `cp_tools/drop_episodes.py` existed: the front images of 36 and the wrist images
+of 45 of its 147 episodes were encoded twice.
+
 The script checks all four specs. The same check on an existing store:
 
 ```bash
@@ -274,7 +279,7 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed in the original repository, and 198 passed and 1 failed
+- `make test` reports 135 passed and 1 failed in the original repository, and 201 passed and 1 failed
   with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
   looks for a source line that `scripts/rollout.py` no longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as

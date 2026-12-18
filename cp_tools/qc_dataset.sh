@@ -9,7 +9,8 @@
 #   2. audit every episode's final frame against the graded success term
 #      (cp_tools/audit_cup_stacking.py) and write the result to outputs/qc/<out_name>; with MAX_STOP=<frames>
 #      in the environment, also reject episodes in which the lifted cup stands still for longer;
-#   3. delete the failing episodes into datasets/$HF_USER/<out_name> (or copy if none fail);
+#   3. delete the failing episodes into datasets/$HF_USER/<out_name> (or copy if none fail); the videos of the other
+#      episodes are copied, not encoded again (cp_tools/drop_episodes.py);
 #   4. ingest the result into stores/<out_name> and verify it against all four specs.
 #
 # Uses `uv run`, so any shell with uv works. If .venv carries the CUDA 12.8 build of torch
@@ -59,8 +60,9 @@ if [ "${failing}" = "[]" ]; then
     # keep the repo_id inside the copy consistent with its folder name is not needed by LeRobot
     # (repo_id comes from the caller), so a plain copy is enough.
 else
-    uv run lerobot-edit-dataset --repo_id "${HF_USER}/${OUT}_raw" --new_repo_id "${HF_USER}/${OUT}" \
-        --operation.type delete_episodes --operation.episode_indices "${failing}" 2>&1 | tee "${LOGDIR}/delete.log"
+    # not `lerobot-edit-dataset --operation.type delete_episodes`, which encodes the videos of the other episodes again
+    uv run python cp_tools/drop_episodes.py "${HF_USER}/${OUT}_raw" "${HF_USER}/${OUT}" "${failing}" 2>&1 \
+        | tee "${LOGDIR}/delete.log"
 fi
 "${AUDIT[@]}" "${DS}/${OUT}" --json "${LOGDIR}/audit_final.json" \
     | tee "${LOGDIR}/audit_final.txt"

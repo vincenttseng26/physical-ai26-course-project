@@ -24,8 +24,9 @@ TABLE = 0.95
 BLUE, PINK = np.array([8.85, 6.50]), np.array([9.10, 6.45])
 
 
-def make(end_xy, peak, end_height, closed_at_end, hand_at_end=True, push=0.0, offset=0.0):
-    """600 steps: hand reaches the cup at 200, closes at 220, carries to end_xy at 500, then holds or opens."""
+def make(end_xy, peak, end_height, closed_at_end, hand_at_end=True, push=0.0, offset=0.0, misses=0):
+    """600 steps: hand reaches the cup at 200, closes at 220, carries to end_xy at 500, then holds or opens.
+    With misses, the gripper closes that many times before 220."""
     t = 600
     blue = np.tile([*BLUE, TABLE], (t, 1))
     hand = np.tile([BLUE[0] + offset, BLUE[1], TABLE + 0.5], (t, 1))
@@ -33,6 +34,8 @@ def make(end_xy, peak, end_height, closed_at_end, hand_at_end=True, push=0.0, of
     act = np.ones((t, 8))
     act[220:500, 7] = -1
     act[500:, 7] = -1 if closed_at_end else 1
+    for i in range(misses):
+        act[205 - 20 * i: 210 - 20 * i, 7] = -1
     blue[220:, 0] += push
     if peak:
         blue[300:500, 2] = TABLE + peak
@@ -63,12 +66,26 @@ class TestModes(unittest.TestCase):
         self.assertAlmostEqual(r["grasp_error_xy"], 0.03)
         self.assertEqual(r["first_close_step"], 220)
 
+    def test_grasps(self):
+        stacked = dict(end_xy=PINK, peak=0.25, end_height=0.09, closed_at_end=False, hand_at_end=False)
+        self.assertEqual(fm.analyse(make(**stacked))["grasps"], 1)
+        self.assertEqual(fm.analyse(make(**stacked, misses=2))["grasps"], 3)
+        self.assertEqual(fm.analyse(make(**(stacked | {"closed_at_end": True})))["grasps"], 1)
+        again = make(**stacked)
+        again["action"][550:, 7] = -1  # closing again after the cup was lifted is not another attempt to grasp it
+        self.assertEqual(fm.analyse(again)["grasps"], 1)
+        self.assertEqual(fm.analyse(make(PINK, 0, 0, False, misses=1))["grasps"], 2)
+        never = make(PINK, 0, 0, False)
+        never["action"][:, 7] = 1
+        self.assertEqual(fm.analyse(never)["grasps"], 0)
+
     def test_main_checks_log_and_traces(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             rec = [{"type": "header", "seed": 42}]
-            for i, (trace, ok) in enumerate([(make(PINK, 0.25, 0.09, False, hand_at_end=False), True),
-                                             (make(PINK, 0, 0, False), False)]):
+            for i, (trace, ok) in enumerate([(make(PINK, 0.25, 0.09, False, hand_at_end=False, misses=1), True),
+                                             (make(PINK, 0, 0, False), False),
+                                             (make(PINK, 0.25, 0.09, False, hand_at_end=False), True)]):
                 np.savez(d / f"ep_{i:03d}.npz", terminated=ok, truncated=not ok, **trace)
                 rec.append({"type": "episode", "episode": i, "status": "succeeded" if ok else "failed",
                             "factors": {"object_position": {"blue_cup": [*BLUE, TABLE], "pink_cup": [*PINK, TABLE]},
@@ -77,8 +94,9 @@ class TestModes(unittest.TestCase):
             (d / "log.jsonl").write_text("\n".join(map(json.dumps, rec)))
             self.assertEqual(fm.main([str(d / "log.jsonl"), str(d), "--out", str(d)]), 0)
             res = json.loads((d / "failure_modes_run.json").read_text())
-            self.assertEqual((res["modes"]["success"], res["modes"]["cup untouched"]), (1, 1))
-            self.assertEqual([(r["failed"], r["attempts"]) for r in res["failures_by_dy"]], [(0, 0), (0, 0), (1, 2), (0, 0)])
+            self.assertEqual((res["modes"]["success"], res["modes"]["cup untouched"]), (2, 1))
+            self.assertEqual(res["first_grasp_missed"], {"episodes": 2, "succeeded": 1})
+            self.assertEqual([(r["failed"], r["attempts"]) for r in res["failures_by_dy"]], [(0, 0), (0, 0), (1, 3), (0, 0)])
             rec[1]["status"] = "failed"
             (d / "log.jsonl").write_text("\n".join(map(json.dumps, rec)))
             with self.assertRaises(SystemExit):

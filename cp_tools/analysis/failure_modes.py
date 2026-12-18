@@ -9,7 +9,8 @@ Modes (checked in this order; heights are relative to the blue cup's resting hei
   placed off target  lifted, and at the last step resting on the pink cup outside the graded tolerance
   dropped            lifted, and at the last step anywhere else
 
-It also reports the grasp error: the horizontal distance between hand and blue cup when the policy
+It also counts in how many episodes the first grasp missed the cup, i.e. the gripper closed more than once before it
+lifted the cup or never lifted it, and how many of these still succeeded. And it reports the grasp error: the horizontal distance between hand and blue cup when the policy
 first commands the gripper to close, and its relation to the distance from the episode's blue-cup start
 position to the nearest demonstration start position (--dataset), and the failures by relative position of the two
 cups, in the same ranges as attempt_starts.py uses for the failed recording attempts.
@@ -48,7 +49,9 @@ def analyse(trace) -> dict:
     rest = float(np.median(blue[: min(30, len(blue)), 2]))  # the hand is still far away in the first 0.5 s
     height = blue[:, 2] - rest
     near = np.linalg.norm(hand - blue, axis=1) < NEAR_HAND
-    lifted = bool(((height >= LIFT) & near).any())
+    up = (height >= LIFT) & near
+    lifted = bool(up.any())
+    closings = np.flatnonzero(closed & ~np.r_[False, closed[:-1]])
     moved = float(np.linalg.norm(blue[:, :2] - blue[0, :2], axis=1).max())
     to_pink = float(np.linalg.norm(blue[-1, :2] - pink[-1, :2]))
     if not lifted:
@@ -63,6 +66,7 @@ def analyse(trace) -> dict:
     return {
         "mode": mode,
         "lifted": lifted,
+        "grasps": int((closings <= np.argmax(up)).sum()) if lifted else len(closings),  # until the cup is lifted
         "steps": len(blue),
         "blue_moved_xy": moved,
         "pink_moved_xy": float(np.linalg.norm(pink[:, :2] - pink[0, :2], axis=1).max()),
@@ -121,6 +125,10 @@ def main(argv: list[str] | None = None) -> int:
     for mode in MODES:
         med = result["grasp_error_xy_median"].get(mode)
         print(f"  {mode:<18} {counts[mode]:>4}" + (f"   median grasp error {100 * med:.1f} cm" if med is not None else ""))
+    missed = df[(df["grasps"] > 1) | ~df["lifted"].astype(bool)]
+    result["first_grasp_missed"] = {"episodes": len(missed), "succeeded": int((missed["mode"] == "success").sum())}
+    print(f"  the first grasp missed the cup in {len(missed)} episodes; "
+          f"{result['first_grasp_missed']['succeeded']} of them succeeded")
     result["failures_by_dy"] = failures_by_dy(df.assign(saved=df["mode"] == "success"))
     print(format_by_dy(result["failures_by_dy"]))
     if args.dataset:

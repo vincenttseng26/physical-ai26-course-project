@@ -107,14 +107,30 @@ class TestModes(unittest.TestCase):
     def test_grasp_error_figure(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            df = pd.DataFrame({"status": ["succeeded", "failed", "failed"], "grasp_error_xy": [0.01, 0.06, None]})
+            df = pd.DataFrame({"episode": [0, 1, 2], "status": ["succeeded", "failed", "failed"], "grasp_error_xy": [0.01, 0.06, None]})
             df.assign(nearest_demo_start=[0.005, 0.05, 0.02]).to_csv(d / "a.csv", index=False)
             df.to_csv(d / "b.csv", index=False)
             self.assertEqual(len(pge.load(d / "a.csv")), 2)  # the gripper never closed in the third episode
             self.assertEqual(pge.main([str(d / "a.csv"), "--labels", "a", "--out", str(d / "new/a.png")]), 0)
             self.assertTrue((d / "new/a.png").exists())
+            found = json.loads((d / "new/a.json").read_text())
+            self.assertEqual(found["rollouts"]["a"] | {"median_cm": 0}, {"median_cm": 0, "within": [1, 1], "beyond": [0, 1]})
+            self.assertEqual(found["pairs"], [])
             with self.assertRaises(SystemExit):
                 pge.main([str(d / "b.csv"), "--labels", "b", "--out", str(d / "b.png")])
+
+    def test_first_grasps_are_compared_episode_by_episode(self):
+        rng = np.random.default_rng(0)
+        a = pd.DataFrame({"episode": range(8), "grasp_error_xy": np.linspace(0.01, 0.03, 8)} | {f: rng.uniform(5, 9, 8) for f in pge.FACTORS})
+        change = np.array([-5, -4, -3, -3, -3, -2, 1, 0]) / 1000
+        b = a.assign(grasp_error_xy=a["grasp_error_xy"] + change)
+        r = pge.compare(a, b.iloc[::-1])  # paired by episode number, not by row
+        self.assertAlmostEqual(r["median_difference_cm"], -0.3)
+        self.assertEqual((r["episodes"], r["closer"], r["farther"]), (8, 6, 1))
+        self.assertAlmostEqual(r["sign_test_p"], 2 * (1 + 7) / 2**7)
+        self.assertTrue(-0.5 <= r["ci95_cm"][0] <= -0.3 <= r["ci95_cm"][1] <= 0.1, r)
+        self.assertEqual(pge.compare(a, b.drop(index=[0, 1]))["episodes"], 6)  # a policy that never closed in two episodes
+        self.assertIsNone(pge.compare(a, b.assign(pink_cup_x=b["pink_cup_x"] + 0.01)))  # other start states
 
     def test_demonstrations_are_grasped_and_placed(self):
         """Recorded demonstrations: lifted, ending on the pink cup; the gripper closes at the cup."""

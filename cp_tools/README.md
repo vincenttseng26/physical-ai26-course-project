@@ -259,7 +259,8 @@ python $A/paired_compare.py <it1.jsonl> <it2.jsonl> --labels it1 it2 --out outpu
     --coverage-dataset "datasets/${HF_USER}/cupstack_it1" --spec $S/object_pose.ttl $S/image_augmentation.ttl
 python $A/failure_modes.py <it1.jsonl> outputs/rollout_record/act_it1 --label it1 --out outputs/analysis \
     --dataset "datasets/${HF_USER}/cupstack_it1"
-# grasp error against the distance to the nearest demonstration, one panel per rollout
+# how far the first grasp is from the cup, against the distance to the nearest demonstration; policies that ran the same
+# start states are also compared episode by episode
 python $A/plot_grasp_error.py outputs/analysis/failure_modes_it1.csv outputs/analysis/failure_modes_it2.csv \
     --labels "iteration 1" "iteration 2" --out outputs/analysis/grasp_error.png
 # how close the hand comes to the cup in the rollouts, next to the demonstrations

@@ -69,11 +69,11 @@ class TestExtrapolation(unittest.TestCase):
             "rollouts": 5, "gripper closed": 4, "cup outside by more than 1 cm": 2,
             "hand nearer to the known area than to the cup": 2, "dropped": 1,
             "dropped nearer to the known area than to the pink cup": 1})
-        # to the cup: 2, 4, 8 and 0 cm at 0, 5, 10 and 0 cm outside
-        slope, offset = np.polyfit([0, 5, 10, 0], [2, 4, 8, 0], 1)
-        self.assertAlmostEqual(got["distance to the cup per cm outside"], slope, places=6)
-        self.assertAlmostEqual(got["distance to the cup at the edge"], offset, places=6)
-        self.assertAlmostEqual(got["r2"], np.corrcoef([0, 5, 10, 0], [2, 4, 8, 0])[0, 1] ** 2, places=6)
+        # to the cup: 2, 4, 8 and 0 cm at 0, 5, 10 and 0 cm outside; the two rollouts inside do not count for the slope
+        self.assertAlmostEqual(got["distance to the cup per cm outside"], 0.8, places=6)
+        self.assertAlmostEqual(got["distance to the cup at the edge"], 0.0, places=6)
+        self.assertAlmostEqual(got["r2"], 1.0, places=6)
+        self.assertAlmostEqual(got["farthest outside"], 10.0, places=6)
         self.assertAlmostEqual(got["median distance to the cup"], 6.0, places=6)
         self.assertAlmostEqual(got["median distance to the known area"], 1.5, places=6)
         self.assertTrue(np.allclose(got["distance to the pink cup when dropped"], [6.0, 6.0]))

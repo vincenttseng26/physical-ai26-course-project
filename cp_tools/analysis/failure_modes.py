@@ -66,7 +66,8 @@ def analyse(trace) -> dict:
     return {
         "mode": mode,
         "lifted": lifted,
-        "grasps": int((closings <= np.argmax(up)).sum()) if lifted else len(closings),  # until the cup is lifted
+        # before the cup is lifted; row k holds the state before action k
+        "grasps": int((closings < np.argmax(up)).sum()) if lifted else len(closings),
         "steps": len(blue),
         "blue_moved_xy": moved,
         "pink_moved_xy": float(np.linalg.norm(pink[:, :2] - pink[0, :2], axis=1).max()),

@@ -74,6 +74,8 @@ class TestModes(unittest.TestCase):
         again = make(**stacked)
         again["action"][550:, 7] = -1  # closing again after the cup was lifted is not another attempt to grasp it
         self.assertEqual(fm.analyse(again)["grasps"], 1)
+        again["action"][290:300, 7] = 1  # nor is closing at the very step that starts with the cup lifted
+        self.assertEqual(fm.analyse(again)["grasps"], 1)
         self.assertEqual(fm.analyse(make(PINK, 0, 0, False, misses=1))["grasps"], 2)
         never = make(PINK, 0, 0, False)
         never["action"][:, 7] = 1

@@ -33,10 +33,9 @@ def chunk(close: int | None, steps: int = 100) -> np.ndarray:
 
 class TestPlans(unittest.TestCase):
     def test_planned_grasp(self):
-        for close, step in ((40, 40), (0, 0), (None, 99)):
-            xy, closes = po.planned_grasp(chunk(close))
-            np.testing.assert_allclose(xy, hand_position(READY + [0.001 * step, 0, 0, 0, 0, 0, 0])[:2])
-            self.assertEqual(closes, close is not None)
+        for close in (40, 0, 99):
+            np.testing.assert_allclose(po.planned_grasp(chunk(close)), hand_position(READY + [0.001 * close, 0, 0, 0, 0, 0, 0])[:2])
+        self.assertTrue(np.isnan(po.planned_grasp(chunk(None))).all())
 
     def test_compare(self):
         rng = np.random.default_rng(3)
@@ -63,8 +62,22 @@ class TestPlans(unittest.TestCase):
         self.assertAlmostEqual(pair["kept"], -1, delta=0.03)
         self.assertLess(pair["kept_ci"][1], -0.9)
         self.assertIn("keeps 0.0 - keeps 1.0: distance -", po.describe(result))
-        shown = {p: np.array(r["distance_cm"]["views"]) for p, r in result["policies"].items()}
+        shown = {p: r["distance_cm"]["views"] for p, r in result["policies"].items()}
         np.testing.assert_allclose(shown["keeps 0.0"], d[1], atol=1e-3)
+
+        # ten views without a grasp: they count neither for the policy nor for its pairs
+        some = {p: np.where(np.arange(n)[:, None] < 10, np.nan, plan) if p == "keeps 0.0" else plan for p, plan in plans.items()}
+        without = po.compare(views, some)
+        r, pair = without["policies"]["keeps 0.0"], without["pairs"]["keeps 0.0 - keeps 1.0"]
+        self.assertEqual((r["grasps"], without["policies"]["keeps 1.0"]["grasps"]), (n - 10, n))
+        self.assertAlmostEqual(r["distance_cm"]["median"], np.median(d[1][10:]))
+        self.assertEqual(r["distance_cm"]["views"][:11], [None] * 10 + [round(d[1][10], 3)])
+        self.assertAlmostEqual(r["kept"], 0, delta=0.02)
+        self.assertEqual((pair["nearer"], pair["of"]), (int((d[1] < d[0])[10:].sum()), n - 10))
+        self.assertAlmostEqual(pair["distance_cm"], np.median((d[1] - d[0])[10:]))
+        self.assertTrue(np.isfinite([*pair["distance_ci"], *pair["kept_ci"]]).all())
+        json.loads(json.dumps(without, allow_nan=False))
+        shown["keeps 0.0"] = r["distance_cm"]["views"]
         with tempfile.TemporaryDirectory() as tmp:
             po.plot(shown, Path(tmp) / "new/fig.png")
             self.assertGreater((Path(tmp) / "new/fig.png").stat().st_size, 10_000)

@@ -6,14 +6,16 @@ this measures, in the horizontal plane,
   * how far outside its known area the blue cup starts,
   * when the gripper closes for the first time: the distance from the hand to the cup, and to the position in the known
     area that is nearest to the cup's start,
-  * if the cup was lifted and dropped: the distance from where the gripper let it fall to the pink cup, and to the
-    position in the known area that is nearest to the pink cup's start.
+  * if the cup was lifted and dropped: the distance from the last place where it was still lifted to the pink cup, and to
+    the position in the known area that is nearest to the pink cup's start.
 A policy that extrapolates keeps the first distance small. One that only interpolates stops at the edge of the known
-area, and the distance to the cup grows by 1 cm per centimetre outside.
+area, and the distance to the cup grows by 1 cm per centimetre outside. That slope uses only rollouts with the cup more
+than 1 cm outside, like the other numbers about them. With the others it would also contain the difference between inside
+and outside, and look like growth where there is none.
 
 It reads the csv files of failure_modes.py and the traces of rollout_record.py, prints a summary per policy and writes
 extrapolation.json and the distances of every rollout (cm, extrapolation.csv). If two policies ran the same start states,
-it also counts in how many of the rollouts outside the known area the hand of the second one is nearer to the cup.
+it also counts in how many of the rollouts with the cup more than 1 cm outside the hand of the second one is nearer to it.
 
 Usage (one --policy per rollout):
   python -I extrapolation.py --policy "Iteration 1" failure_modes_it1.csv outputs/rollout_record/act_it1 \
@@ -76,7 +78,8 @@ def slope_interval(x: np.ndarray, y: np.ndarray, draws: int = 10_000) -> list[fl
 
 
 def nearer(first: pd.DataFrame, second: pd.DataFrame) -> tuple[int, int] | None:
-    """(rollouts in which the hand of the second policy is nearer to the cup, rollouts outside the area known to both)."""
+    """(rollouts in which the hand of the second policy is nearer to the cup, rollouts with the cup more than FAR outside
+    the known area of both)."""
     starts = ["blue_cup_x", "blue_cup_y", "pink_cup_x", "pink_cup_y"]
     both = first.merge(second, on="episode", suffixes=("", "_2"))
     if len(both) != len(first) or len(both) != len(second):
@@ -89,16 +92,17 @@ def nearer(first: pd.DataFrame, second: pd.DataFrame) -> tuple[int, int] | None:
 
 def summarize(df: pd.DataFrame) -> dict:
     """Numbers of one policy (cm)."""
-    closed = df.dropna(subset=["to_cup"]) * 100
+    closed = df.dropna(subset=["to_cup"])[["outside", "to_cup", "to_known"]] * 100
     far = closed[closed["outside"] > FAR * 100]
     report = {"rollouts": len(df), "gripper closed": len(closed), "cup outside by more than 1 cm": len(far)}
     if len(far):
-        slope, offset = np.polyfit(closed["outside"], closed["to_cup"], 1)
+        slope, offset = np.polyfit(far["outside"], far["to_cup"], 1)
         report |= {
+            "farthest outside": float(far["outside"].max()),
             "distance to the cup per cm outside": float(slope),
-            "95 % interval": slope_interval(closed["outside"].to_numpy(), closed["to_cup"].to_numpy()),
+            "95 % interval": slope_interval(far["outside"].to_numpy(), far["to_cup"].to_numpy()),
             "distance to the cup at the edge": float(offset),
-            "r2": float(np.corrcoef(closed["outside"], closed["to_cup"])[0, 1] ** 2),
+            "r2": float(np.corrcoef(far["outside"], far["to_cup"])[0, 1] ** 2),
             "hand nearer to the known area than to the cup": int((far["to_known"] < far["to_cup"]).sum()),
             "median distance to the cup": float(far["to_cup"].median()),
             "median distance to the known area": float(far["to_known"].median())}

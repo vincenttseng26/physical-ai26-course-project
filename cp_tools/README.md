@@ -203,6 +203,7 @@ python $A/closed_loop.py --policy "Iteration 2" outputs/rollout_record/act_it2 "
 # or infer it from its own joint angles? (needs a GPU)
 python $A/probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/*0/pretrained_model \
     --datasets "datasets/${HF_USER}/cupstack_it3" --train "datasets/${HF_USER}/cupstack_it2" --out outputs/analysis/probe_it2.json
+python $A/plot_probe.py --probe "Iteration 2" outputs/analysis/probe_it2.json --out outputs/analysis/probe.png
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far

@@ -250,6 +250,12 @@ python $A/plot_probe.py --probe "Iteration 2" outputs/analysis/probe_it2.json --
 python $A/probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/100000/pretrained_model \
     --datasets "datasets/${HF_USER}/cupstack_v1_smoke2" --train "datasets/${HF_USER}/cupstack_it2" \
     --out outputs/analysis/probe_new_it2.json
+# what would every policy do with the views that iterations 2 and 3 had when they decided where to grasp? (needs a GPU)
+python $A/probe_offsets.py --out outputs/analysis \
+    --rollouts "Iteration 2" outputs/rollout_record/act_it2 --rollouts "Iteration 3" outputs/rollout_record/act_it3 \
+    --policy "Iteration 2" outputs/train/act_it2/checkpoints/100000/pretrained_model \
+    --policy "Iteration 3" outputs/train/act_it3/checkpoints/100000/pretrained_model \
+    --policy "Iteration 4" outputs/train/act_it4/checkpoints/100000/pretrained_model
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far

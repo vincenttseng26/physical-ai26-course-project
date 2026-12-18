@@ -7,6 +7,8 @@
 2. Where does it see the cup? The policy gets the joint state of demonstration A together with the images of
    demonstration B, whose cup stands 1 to 4 cm away. If it finds the cup in the images, its prediction moves all the
    way from A to B (100 %); if it infers the cup from its own joint angles, the prediction stays at A (0 %).
+   Late in the approach the hand is above the cup in both demonstrations. A policy that only corrects what the wrist
+   camera shows would then stay at A too, so late steps do not tell the two apart; probe_offsets.py does.
 
 Usage (general environment, needs about 2 GB of GPU memory):
   python probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/100000/pretrained_model \

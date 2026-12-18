@@ -47,5 +47,7 @@ spec:pink_cup_from_blue_cup_requirement a cp:RelativePositionRequirement ;
 
     # First 37 rollouts of iteration 2: 21 of 23 succeeded where at least 6
     # demonstrations had a similar offset (within 4 cm), 7 of 14 elsewhere.
+    # The other 63 rollouts did not confirm it: 33 of 42 and 16 of 21. The minimum
+    # finds gaps in the data; it does not predict which rollouts fail.
     cp:minEpisodesPerCell 6 .
 # --- END PAIR ---

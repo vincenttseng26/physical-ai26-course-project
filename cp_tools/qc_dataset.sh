@@ -9,7 +9,7 @@
 #   2. audit every episode's final frame against the graded success term
 #      (cp_tools/audit_cup_stacking.py) and write the result next to the dataset;
 #   3. delete the failing episodes into datasets/$HF_USER/<out_name> (or copy if none fail);
-#   4. ingest the result into stores/<out_name> and verify it against all three specs.
+#   4. ingest the result into stores/<out_name> and verify it against all four specs.
 #
 # Uses `uv run`, so any shell with uv works. If .venv carries the CUDA 12.8 build of torch
 # (cp_tools/README.md), export UV_NO_SYNC=1 first.
@@ -70,6 +70,7 @@ uv run python scripts/store.py ingest --dataset "${DS}/${OUT}" 2>&1 | tee "${LOG
 set +e
 uv run python scripts/store.py verify --store "stores/${OUT}" \
     --spec "${SPECS_DIR}/object_pose.ttl" "${SPECS_DIR}/image_augmentation.ttl" "${SPECS_DIR}/object_property.ttl" \
+           "${SPECS_DIR}/relative_position.ttl" \
     --format text 2>&1 | tee "${LOGDIR}/verify.txt"
 rc="${PIPESTATUS[0]}"
 set -e

@@ -147,6 +147,33 @@ episodes; a run outside the ranges is never covered.
 The figure in `figures/compare/` shows the dataset episodes per cell next to
 the success rate of the runs in each cell.
 
+Example output, for the same dataset and 100 rollouts of the policy trained on
+it:
+
+```
+Store   : stores/<repo_name>
+Spec    : relative_position
+Rollout : rollout  (eval/cup_stacking_eval.py, seed 42)
+Runs    : 100 finished, 77 succeeded
+
+[pink_cup from blue_cup] dx=0.05..0.35  dy=-0.15..0.15 m, 4x4 cells, >= 6 episodes each
+  10 run(s) started with the offset outside your ranges
+  covered: 82/100 runs (82%)
+  success: 67/82 covered vs 10/18 not covered
+
+Relative position: where to record more episodes:
+  pink_cup from blue_cup: record more episodes with dx 0.05..0.125 and dy -0.15..-0.075 m (has 2, needs 6; 6 run(s), 6 failed)
+  pink_cup from blue_cup: record more episodes with dx 0.05..0.125 and dy 0..0.075 m (has 2, needs 6; 2 run(s), 0 failed)
+  pink_cup from blue_cup: 10 run(s) started outside your ranges (2 failed); widen the ranges in the spec, and the object positions in the task if it never places the objects that way
+```
+
+**A lower success rate outside the coverage does not prove that missing data
+is the cause.** This example looks clear (82 % against 56 %), but the whole
+difference comes from the first 37 runs, on which we had chosen the minimum.
+In the other 63 runs the success rate was 78 % on both sides. Before you record
+more data because of such a difference, check it on runs that you did not use to
+choose the spec, and look at how the failed runs failed.
+
 ## 5. Messages
 
 **Background**

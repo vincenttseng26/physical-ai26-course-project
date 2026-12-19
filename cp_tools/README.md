@@ -6,19 +6,24 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 
 ## Results
 
-Every row is one ACT policy, trained for 100,000 steps on that iteration's dataset with the same settings. We evaluate its
-last checkpoint on the same start states.
+Every row is one ACT policy, trained for 100,000 steps on that iteration's dataset with the same settings (training seed 1000).
+We evaluate its last checkpoint on the same start states.
 
-| Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Other start states (seed 43) | Range test (±15 cm) |
-|---|---|---|---|---|---|
-| 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | | |
-| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 |
-| 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 90/100 = 90 % [83, 94] | 25/50 |
-| 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 99/100 = 99 % [95, 100] | 28/50 |
+| Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Other start states (seed 43) | Range test (±15 cm) | Second training (seed 1001), public evaluation |
+|---|---|---|---|---|---|---|
+| 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | | | |
+| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | running |
+| 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 90/100 = 90 % [83, 94] | 25/50 | **50/100 = 50 % [40, 60]** |
+| 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 99/100 = 99 % [95, 100] | 28/50 | running |
 
 In brackets: 95 % Wilson interval. The policies are compared episode by episode (exact McNemar test): from 1 to 2, p < 0.001;
-from 2 to 3, p = 0.029; from 3 to 4, p = 0.21; from 2 to 4, p < 0.001. The public evaluation alone thus leaves open whether
-iteration 4 is better than iteration 3. The 100 other start states decide it: +9 points [+3, +17], p = 0.012.
+from 2 to 3, p = 0.029; from 3 to 4, p = 0.21, and p = 0.012 on the 100 other start states; from 2 to 4, p < 0.001.
+
+**These tests compare trained policies, not datasets.** They cover the chance in the start states, but not the chance in the
+training. The last column shows how large that is: trained again on the data of iteration 3, with another seed and nothing else
+changed, the policy succeeds in 50 instead of 89 of the same 100 episodes. The step from 1 to 2 is far larger than this. The steps
+from 2 to 3 and from 3 to 4 are not, so one training per dataset cannot show that the data caused them. Iterations 2 and 4 are
+therefore being trained a second time as well (step 3 below).
 
 ## What was added
 
@@ -207,7 +212,21 @@ uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub
 ```
 
 To see how much two trainings on the same data differ, we trained iteration 3 a second time: the same command with
-`--seed=1001`, and `act_it3_s1001` as output directory and job name.
+`--seed=1001`, and `act_it3_s1001` as output directory and job name. It succeeds in 50 instead of 89 of the 100 public episodes.
+We checked that this is the policy and not the evaluation: both rollouts have the same start states and settings, their first
+images differ no more than those of any two of our evaluations (rendering noise), and the training data is identical. Without
+the simulator, on the same 200 recorded views, the second policy also plans its grasps farther from the cup (median 1.74
+instead of 1.30 cm, `probe_offsets.py` below).
+
+We then repeat iterations 4 and 2 in the same way (`act_it4_s1001`, `act_it2_s1001`). Written down on 2026-12-19, before either
+training had finished:
+
+- Iteration 4, second training: at least 85 % in the public evaluation; on the 200 views, a median distance of at most 1.0 cm
+  between planned grasp and cup, and at most 10 % of the hand's offset kept.
+- Iteration 2, second training: anything from 50 to 90 %. Its plans are near the limit of what the gripper tolerates (about
+  1.25 cm), where small differences decide.
+- Rule: we call the data of one iteration better than that of another only if each of its policies succeeds in more public
+  episodes than each policy of the other.
 
 ### 4. Evaluate (simulator shell)
 
@@ -292,6 +311,11 @@ python $A/probe_offsets.py --out outputs/analysis \
     --policy "Iteration 2" outputs/train/act_it2/checkpoints/100000/pretrained_model \
     --policy "Iteration 3" outputs/train/act_it3/checkpoints/100000/pretrained_model \
     --policy "Iteration 4" outputs/train/act_it4/checkpoints/100000/pretrained_model
+# the same question for every saved checkpoint: does the planned grasp still change during the training?
+python $A/probe_offsets.py --out outputs/analysis/probe_offsets_steps \
+    --rollouts "Iteration 2" outputs/rollout_record/act_it2 --rollouts "Iteration 3" outputs/rollout_record/act_it3 \
+    $(for it in it2 it3 it3_s1001 it4; do for c in 020000 040000 060000 080000 100000; do
+          echo --policy "$it@$c" "outputs/train/act_$it/checkpoints/$c/pretrained_model"; done; done)
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far

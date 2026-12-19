@@ -228,6 +228,14 @@ training had finished:
 - Rule: we call the data of one iteration better than that of another only if each of its policies succeeds in more public
   episodes than each policy of the other.
 
+What came out:
+
+- Iteration 4, planned grasps (known before the rollout of this policy had finished): as expected. The second policy plans its
+  grasps 0.67 cm from the cup (median; the first one 0.69 cm). In 12 of the 200 views it does not close the gripper within the 100
+  steps that it predicts; if these count as the worst, the median is 0.70 cm. It keeps nothing of the hand's offset, but corrects it
+  by 14 % [9, 18] too much. The two policies of iteration 3 are at 1.30 and 1.74 cm.
+- Iteration 4, rollout: running. Iteration 2: running.
+
 ### 4. Evaluate (simulator shell)
 
 We always evaluate the last checkpoint, so no checkpoint is selected by its evaluation result.
@@ -314,7 +322,7 @@ python $A/probe_offsets.py --out outputs/analysis \
 # the same question for every saved checkpoint: does the planned grasp still change during the training?
 python $A/probe_offsets.py --out outputs/analysis/probe_offsets_steps \
     --rollouts "Iteration 2" outputs/rollout_record/act_it2 --rollouts "Iteration 3" outputs/rollout_record/act_it3 \
-    $(for it in it2 it3 it3_s1001 it4; do for c in 020000 040000 060000 080000 100000; do
+    $(for it in it2 it2_s1001 it3 it3_s1001 it4 it4_s1001; do for c in 020000 040000 060000 080000 100000; do
           echo --policy "$it@$c" "outputs/train/act_$it/checkpoints/$c/pretrained_model"; done; done)
 # what the training loss hides: loss next to the planned grasps of the checkpoints, with the success rate of the last one
 python $A/plot_training_runs.py --plans outputs/analysis/probe_offsets_steps/probe_offsets.json \

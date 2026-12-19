@@ -316,6 +316,10 @@ python $A/probe_offsets.py --out outputs/analysis/probe_offsets_steps \
     --rollouts "Iteration 2" outputs/rollout_record/act_it2 --rollouts "Iteration 3" outputs/rollout_record/act_it3 \
     $(for it in it2 it3 it3_s1001 it4; do for c in 020000 040000 060000 080000 100000; do
           echo --policy "$it@$c" "outputs/train/act_$it/checkpoints/$c/pretrained_model"; done; done)
+# what the training loss hides: loss next to the planned grasps of the checkpoints, with the success rate of the last one
+python $A/plot_training_runs.py --plans outputs/analysis/probe_offsets_steps/probe_offsets.json \
+    --run "Iteration 3" it3 <train_it3.log> <it3.jsonl> --again "Iteration 3" it3_s1001 <train_it3_s1001.log> <it3_s1001.jsonl> \
+    --out outputs/analysis/training_runs.png
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far

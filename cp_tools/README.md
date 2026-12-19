@@ -240,7 +240,10 @@ What came out:
 - Iteration 4, rollout: 93/100 [86, 97], as expected (first training: 95/100, exact McNemar test p = 0.73). The first grasp misses the
   cup in 4 rollouts, and 3 drop the cup: one slips out of the gripper, two are released 2.6 and 2.8 cm off centre.
 - Rule: the data of iteration 4 is better than that of iteration 3 (95 and 93 against 89 and 50).
-- Iteration 2: running.
+- Iteration 2, planned grasps: 1.68 cm from the cup, 30 % [22, 38] of the offset kept (first training: 1.54 cm, 25 %).
+- Iteration 2, rollout: running. Can the planned grasps alone predict it? So far, the policies with the better plans also succeed more
+  often (0.67 cm: 93 %, 0.69: 95 %, 1.30: 89 %, 1.54: 77 %, 1.74: 50 %). Interpolating between the two neighbours gives 57 % for
+  1.68 cm. Leaving out one of the three policies in the middle, the same method was off by 2 to 9 points, so we expect 45 to 69 %.
 
 ### 4. Evaluate (simulator shell)
 

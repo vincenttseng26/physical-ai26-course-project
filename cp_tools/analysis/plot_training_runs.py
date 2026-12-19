@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             plan_ax.plot([s / 1000 for s in steps], medians, lw=1.6, marker="o", ms=3.5, label=label, **style)
             entry |= {"steps": steps, "median_cm": medians}
             if entry["success_rate"] is not None:
-                ends.append((steps[-1] / 1000, medians[-1], entry["success_rate"]))
+                ends.append((medians[-1], entry["success_rate"]))
         summary.append(entry)
 
     loss_ax.set_yscale("log")
@@ -118,19 +118,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.again:
         loss_ax.plot([], [], color="0.3", lw=1.2, ls=(0, (4, 1.6)), label="second training")
     loss_ax.legend(frameon=False, fontsize=7)
-    plan_ax.axhline(LIMIT_CM, color="0.35", lw=0.9, ls=":")
     plan_ax.set(title="(b) Planned grasps of the checkpoints", xlabel="training steps (thousands)",
                 ylabel="distance to the cup (cm)")
     top = max(m for e in summary for m in e.get("median_cm", [0]))
     plan_ax.set_ylim(0, 1.12 * max(top, LIMIT_CM))
-    plan_ax.text(0.99, LIMIT_CM - 0.02, f"{LIMIT_CM:g} cm", transform=plan_ax.get_yaxis_transform(), ha="right", va="top",
-                 fontsize=7, color="0.35")
+    low, high = plan_ax.get_xlim()
+    right = max((e["steps"][-1] / 1000 for e in summary if "steps" in e), default=high)
+    plan_ax.plot([low, right], [LIMIT_CM] * 2, color="0.35", lw=0.9, ls=":", zorder=1)
+    labels = [(y, f"{100 * rate:.0f} %", 8, "0.15") for y, rate in ends] + [(LIMIT_CM, f"{LIMIT_CM:g} cm", 7, "0.35")]
+    for (_, text, size, color), y in zip(labels, spread([label[0] for label in labels], 0.075 * plan_ax.get_ylim()[1])):
+        plan_ax.text(right + 0.035 * (high - low), y, text, va="center", fontsize=size, color=color)
+    plan_ax.set_xlim(low, high + 0.16 * (high - low))
     if ends:
-        right = max(x for x, _, _ in ends)
-        low, high = plan_ax.get_xlim()
-        plan_ax.set_xlim(low, high + 0.16 * (high - low))
-        for (_, _, rate), y in zip(ends, spread([y for _, y, _ in ends], 0.075 * plan_ax.get_ylim()[1])):
-            plan_ax.text(right + 0.035 * (high - low), y, f"{100 * rate:.0f} %", va="center", fontsize=8, color="0.15")
         plan_ax.text(1.0, 1.0, "success", transform=plan_ax.transAxes, ha="right", va="top", fontsize=7, color="0.35")
     for ax in (loss_ax, plan_ax):
         ax.grid(True, lw=0.3, color="0.88")

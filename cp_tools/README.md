@@ -12,7 +12,7 @@ We evaluate its last checkpoint on the same start states.
 | Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Other start states (seed 43) | Range test (±15 cm) | Second training (seed 1001), public evaluation |
 |---|---|---|---|---|---|---|
 | 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | | | |
-| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | running |
+| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | **51/100 = 51 % [41, 61]** |
 | 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 90/100 = 90 % [83, 94] | 25/50 | **50/100 = 50 % [40, 60]** |
 | 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 99/100 = 99 % [95, 100] | 28/50 | 93/100 = 93 % [86, 97] |
 
@@ -20,13 +20,15 @@ In brackets: 95 % Wilson interval. The policies are compared episode by episode 
 from 2 to 3, p = 0.029; from 3 to 4, p = 0.21, and p = 0.012 on the 100 other start states; from 2 to 4, p < 0.001.
 
 **These tests compare trained policies, not datasets.** They cover the chance in the start states, but not the chance in the
-training. The last column shows how large that is: trained again on the data of iteration 3, with another seed and nothing else
-changed, the policy succeeds in 50 instead of 89 of the same 100 episodes. The step from 1 to 2 is far larger than this. The steps
-from 2 to 3 and from 3 to 4 are not, so one training per dataset cannot show that the data caused them. We therefore train
-iterations 2 and 4 a second time as well (step 3 below). Iteration 4 reaches 93 %: both of its policies succeed more often than both
-of iteration 3, as we had asked for beforehand to call its data better. If the data made no difference, two trainings each would
-still be ordered like this, one way or the other, in one of three cases. The planned grasps separate the two datasets more
-clearly: 0.69 and 0.67 cm from the cup for iteration 4, 1.30 and 1.74 cm for iteration 3.
+training. The last column shows how large that is: trained again on the same data, with another seed and nothing else changed, the
+policies of iterations 2 and 3 succeed in 51 and 50 instead of 77 and 89 of the same 100 episodes.
+
+- From 1 to 2, the gain is larger than this, and a test with only one factor changed explains it (cup positions, step 6).
+- From 2 to 3, it is not: we cannot say that the data of iteration 3 is better.
+- Iteration 4 reaches 95 and 93 %. Both of its policies succeed more often than all four of iterations 2 and 3, as we had asked for
+  beforehand to call its data better (step 3). If all three datasets were equally good, this would still happen in one of 15 cases.
+  The planned grasps separate the datasets more clearly: 0.67 and 0.69 cm from the cup for iteration 4, 1.30 to 1.74 cm for
+  iterations 2 and 3.
 
 ## What was added
 
@@ -239,11 +241,13 @@ What came out:
   by 14 % [9, 18] too much. The two policies of iteration 3 are at 1.30 and 1.74 cm.
 - Iteration 4, rollout: 93/100 [86, 97], as expected (first training: 95/100, exact McNemar test p = 0.73). The first grasp misses the
   cup in 4 rollouts, and 3 drop the cup: one slips out of the gripper, two are released 2.6 and 2.8 cm off centre.
-- Rule: the data of iteration 4 is better than that of iteration 3 (95 and 93 against 89 and 50).
 - Iteration 2, planned grasps: 1.68 cm from the cup, 30 % [22, 38] of the offset kept (first training: 1.54 cm, 25 %).
-- Iteration 2, rollout: running. Can the planned grasps alone predict it? So far, the policies with the better plans also succeed more
-  often (0.67 cm: 93 %, 0.69: 95 %, 1.30: 89 %, 1.54: 77 %, 1.74: 50 %). Interpolating between the two neighbours gives 57 % for
-  1.68 cm. Leaving out one of the three policies in the middle, the same method was off by 2 to 9 points, so we expect 45 to 69 %.
+- Iteration 2, rollout: 51/100 [41, 61] (first training: 77/100, exact McNemar test p < 0.001). The planned grasps alone had predicted
+  it. The policies with the better plans also succeed more often (0.67 cm: 93 %, 0.69: 95 %, 1.30: 89 %, 1.54: 77 %, 1.74: 50 %), and
+  interpolating between the two neighbours gave 57 % for 1.68 cm. Leaving out one of the three policies in the middle, this method was
+  off by 2 to 9 points, so we expected 45 to 69 % and wrote that down while the rollout was running (commit f0893ef).
+- Rule: the data of iteration 4 is better than that of iteration 2 (95 and 93 against 77 and 51) and of iteration 3 (89 and 50).
+  Iterations 2 and 3 cannot be ranked.
 
 ### 4. Evaluate (simulator shell)
 

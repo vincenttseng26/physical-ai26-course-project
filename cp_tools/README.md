@@ -223,8 +223,8 @@ images differ no more than those of any two of our evaluations (rendering noise)
 the simulator, on the same 200 recorded views, the second policy also plans its grasps farther from the cup (median 1.74
 instead of 1.30 cm, `probe_offsets.py` below).
 
-We then repeat iterations 4 and 2 in the same way (`act_it4_s1001`, `act_it2_s1001`). Written down on 2026-12-19, before either
-training had finished:
+We then repeated iterations 4 and 2 in the same way (`act_it4_s1001`, `act_it2_s1001`). Written down on 2026-12-19, before
+either training had finished:
 
 - Iteration 4, second training: at least 85 % in the public evaluation; on the 200 views, a median distance of at most 1.0 cm
   between planned grasp and cup, and at most 10 % of the hand's offset kept.

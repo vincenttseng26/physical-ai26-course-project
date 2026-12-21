@@ -6,29 +6,36 @@ reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluatio
 
 ## Results
 
-Every row is one ACT policy, trained for 100,000 steps on that iteration's dataset with the same settings (training seed 1000).
-We evaluate its last checkpoint on the same start states.
+Every row is one ACT policy, trained for 100,000 steps on that iteration's dataset with the same settings (training seed 1000,
+unless the column says otherwise). We evaluate its last checkpoint on the same start states.
 
-| Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Other start states (seed 43) | Range test (±15 cm) | Second training (seed 1001), public evaluation |
-|---|---|---|---|---|---|---|
-| 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | | | |
-| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | **51/100 = 51 % [41, 61]** |
-| 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 90/100 = 90 % [83, 94] | 25/50 | **50/100 = 50 % [40, 60]** |
-| 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 99/100 = 99 % [95, 100] | 28/50 | 93/100 = 93 % [86, 97] |
+| Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Other start states (seed 43) | Range test (±15 cm) | Second training (seed 1001), public evaluation | Third training (seed 1002), public evaluation |
+|---|---|---|---|---|---|---|---|
+| 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | | | | |
+| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | **51/100 = 51 % [41, 61]** | running |
+| 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 90/100 = 90 % [83, 94] | 25/50 | **50/100 = 50 % [40, 60]** | 96/100 = 96 % [90, 98] |
+| 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 99/100 = 99 % [95, 100] | 28/50 | 93/100 = 93 % [86, 97] | 99/100 = 99 % [95, 100] |
 
-In brackets: 95 % Wilson interval. The policies are compared episode by episode (exact McNemar test): from 1 to 2, p < 0.001;
-from 2 to 3, p = 0.029; from 3 to 4, p = 0.21, and p = 0.012 on the 100 other start states; from 2 to 4, p < 0.001.
+In brackets: 95 % Wilson interval; in bold: differs from the first training on the same data (exact McNemar test, p < 0.05). The
+first trainings are compared episode by episode (exact McNemar test): from 1 to 2, p < 0.001; from 2 to 3, p = 0.029; from 3 to 4,
+p = 0.21, and p = 0.012 on the 100 other start states; from 2 to 4, p < 0.001.
 
 **These tests compare trained policies, not datasets.** They cover the chance in the start states, but not the chance in the
-training. The last column shows how large that is: trained again on the same data, with another seed and nothing else changed, the
-policies of iterations 2 and 3 succeed in 51 and 50 instead of 77 and 89 of the same 100 episodes.
+training. The last two columns show how large that is: trained again on the same data, with another seed and nothing else changed,
+the three policies of iteration 3 succeed in 89, 50 and 96 of the same 100 episodes, those of iteration 4 in 95, 93 and 99. We call
+the data of one iteration better than that of another only if each of its policies succeeds in more episodes than each policy of
+the other (rule written down before the results, step 3).
 
-- From 1 to 2, the gain is larger than this, and a test with only one factor changed explains it (cup positions, step 6).
-- From 2 to 3, it is not: we cannot say that the data of iteration 3 is better.
-- Iteration 4 reaches 95 and 93 %. Both of its policies succeed more often than all four of iterations 2 and 3, as we had asked for
-  beforehand to call its data better (step 3). If all three datasets were equally good, this would still happen in one of 15 cases.
-  The planned grasps separate the datasets more clearly: 0.67 and 0.69 cm from the cup for iteration 4, 1.30 to 1.74 cm for
-  iterations 2 and 3.
+- From 1 to 2, the gain is larger than the chance in the training, and a test with only one factor changed explains it (cup
+  positions, step 6).
+- Iterations 2 and 3 cannot be ranked.
+- Iteration 4 is not better than iteration 3: the third policy of iteration 3 succeeds in 96 episodes, more than two of the three
+  of iteration 4. Against iteration 2, the third training of iteration 2 decides (running).
+- What the displaced demonstrations of iteration 4 change shows offline: given the same 200 recorded views, with the hand 2 cm
+  beside the cup, its three policies plan their grasps 0.67 to 0.72 cm from the cup, those of iterations 2 and 3 1.30 to 1.83 cm;
+  they correct the offset. The third policy of iteration 3 succeeds without this correction, because its hand stays near the
+  demonstrated path; the hands of the other two do not. With iteration 4, all three trainings reach at least 93 % (an
+  observation, not a test written down beforehand).
 
 ## What was added
 

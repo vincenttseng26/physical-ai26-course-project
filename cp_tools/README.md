@@ -249,6 +249,20 @@ What came out:
 - Rule: the data of iteration 4 is better than that of iteration 2 (95 and 93 against 77 and 51) and of iteration 3 (89 and 50).
   Iterations 2 and 3 cannot be ranked.
 
+With two trainings per dataset, the rule is weak: if all three datasets were equally good, the two policies of iteration 4 would
+still be the best two of six in one of 15 cases. So we trained iterations 4, 3 and 2 a third time (`--seed=1002`, `act_<it>_s1002`;
+started on 2026-12-21 in this order, each rollout while the next training runs). Written down before any of the three trainings
+had finished:
+
+- Iteration 4, third training: at least 85 % in the public evaluation, and planned grasps at most 1.0 cm from the cup (median of
+  the 200 views).
+- Iterations 2 and 3, third training: planned grasps more than 1.0 cm from the cup. Their first four policies succeed in 50 to
+  89 % of the episodes, and we expect nothing narrower than that.
+- Same rule as above; a tie does not count as more. If all three datasets were equally good, the three policies of iteration 4
+  would be the best three of the nine in one of 84 cases.
+- For each new policy, we predict its success from its planned grasps alone, in the same way as above (interpolation between the
+  two neighbouring policies, now among the six of the first two trainings), and push the prediction before its rollout has finished.
+
 ### 4. Evaluate (simulator shell)
 
 We always evaluate the last checkpoint, so no checkpoint is selected by its evaluation result.

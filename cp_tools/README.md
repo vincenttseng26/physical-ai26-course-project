@@ -273,6 +273,10 @@ What came out:
   steps that it predicts; if these count as the worst, the median is 0.73 cm. It keeps none of the hand's offset (-3.2 % [-6.5,
   0.1]). Run again, the 30 checkpoints of the first two trainings plan exactly as before (same views, same numbers).
 - Iteration 4, third training, prediction (written down while its rollout was running): 95 % (83 to 100 %).
+- Iteration 4, third training, rollout: 99/100 [95, 100], as expected and within the predicted range (4 points above the
+  prediction). First training: 95/100 (exact McNemar test p = 0.12), second: 93/100 (p = 0.031). The one failure is a missed first
+  grasp (1.40 cm from the cup) in episode 93, where the first two policies of iteration 4 miss as well (1.49 and 2.00 cm) and all
+  four policies of iterations 2 and 3 succeed. No cup is dropped.
 
 ### 4. Evaluate (simulator shell)
 

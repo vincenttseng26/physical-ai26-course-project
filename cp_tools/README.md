@@ -283,6 +283,20 @@ What came out:
 - Iteration 3, third training, prediction (written down while its rollout was running): 50 % (39 to 61 %). Its plans are farther
   from the cup than those of all six known policies, so the prediction is the success rate of the nearest one (iteration 3,
   second training, 1.74 cm).
+- Iteration 3, third training, rollout: 96/100 [90, 98], far outside the predicted range: **the prediction failed**. First
+  training: 89/100 (exact McNemar test p = 0.065), second: 50/100 (p < 0.001). Of its four failures, one is a missed first grasp
+  (in episode 93, like all three policies of iteration 4), one holds the cup above the pink cup until the time-out, and two drop
+  the cup on the way.
+- Why the planned grasps missed this: in its rollouts, the first grasp is 0.67 cm from the cup (median), as close as for the
+  three policies of iteration 4 (0.65 to 0.69 cm), not the 1.83 cm that it plans on the 200 views. These views show the hand
+  2.0 cm beside the cup, where the first policies of iterations 2 and 3 had brought it, so they test whether a policy corrects such
+  an offset. This policy corrects no better than the first two of iteration 3: 56 % [51, 62] of the offset 40 steps before the
+  grasp is still there at the grasp (first two: 50 and 65 %). But its hand stays near the demonstrated path, at a median of 0.46
+  and 0.94 cm from it at steps 100 and 200, against 2.55 and 1.97 cm (first training) and 1.87 and 2.39 cm (second training;
+  `closed_loop.py`, step 6). It does not need to correct an offset that it does not make. The planned grasps measure the
+  correction, not the whole policy.
+- Rule: the data of iteration 4 (95, 93 and 99) is not better than that of iteration 3 (89, 50 and 96), because the third policy of
+  iteration 3 succeeds more often than two of the three of iteration 4.
 
 ### 4. Evaluate (simulator shell)
 

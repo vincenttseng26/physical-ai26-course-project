@@ -304,6 +304,11 @@ What came out:
   correction, not the whole policy.
 - Rule: the data of iteration 4 (95, 93 and 99) is not better than that of iteration 3 (89, 50 and 96), because the third policy of
   iteration 3 succeeds more often than two of the three of iteration 4.
+- Iteration 2, third training, planned grasps (known before its rollout had finished): as expected, more than 1.0 cm from the
+  cup: 1.55 cm (median of the 200 views; its first two policies 1.54 and 1.68 cm). It plans a grasp in all 200 views and keeps
+  30 % [22, 37] of the hand's offset (first two: 25 % and 30 %). The 40 checkpoints evaluated before plan exactly as before.
+- Iteration 2, third training, prediction (written down while its rollout was running, with the method unchanged although it
+  failed for iteration 3): 74 % (63 to 86 %).
 
 ### 4. Evaluate (simulator shell)
 

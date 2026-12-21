@@ -32,7 +32,7 @@ succeeds in more episodes than each policy of the other (rule written down befor
 - Iteration 4 is better than iteration 2 (93 to 99 against 51 to 77; if both datasets were equally good, this would happen in one
   of 20 cases), but not better than iteration 3: the third policy of iteration 3 succeeds in 96 episodes, more than two of the
   three of iteration 4.
-- What the displaced demonstrations of iteration 4 change shows offline: given the same 200 recorded views, with the hand 2 cm
+- The effect of the displaced demonstrations of iteration 4 shows offline: given the same 200 recorded views, with the hand 2 cm
   beside the cup, its three policies plan their grasps 0.67 to 0.72 cm from the cup, those of iterations 2 and 3 1.30 to 1.83 cm;
   they correct the offset. The third policy of iteration 3 succeeds without this correction: its hand arrives with little offset
   (0.57 cm from the demonstrations 40 steps before the grasp, as for iteration 4 with 0.43 to 0.63 cm; the first two of
@@ -46,7 +46,7 @@ succeeds in more episodes than each policy of the other (rule written down befor
 | `packages/simulator/src/simulator/tasks/cup_stacking/cup_stacking_wide_env_cfg.py` | Recording task `HCIS-CupStacking-SingleArm-v1`: same scene as v0, but cup positions, lighting and wording are randomized over the evaluation ranges plus a small margin. |
 | `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py` | `CupStackingStrictStateMachine`, used by v1 only. It saves an episode only if the graded success term holds, and it ends the hover, approach and carry phases when the hand has converged instead of after a fixed number of steps. |
 | same file | `CupStackingPlaceStateMachine`, used by task `HCIS-CupStacking-SingleArm-v2` only (v2 is the v1 environment). It carries until the cup itself is above the pink cup and at rest, lowers until contact, opens the gripper with the hand at rest, and only then moves up. |
-| same file | `CupStackingRecoveryStateMachine`, used by task `HCIS-CupStacking-SingleArm-v3` only (v3 is the v1 environment). The v2 controller, whose demonstrations also show how to correct: the hand is displaced by up to 3 cm at random times before the grasp, and only the way back is in the recorded actions. The arm rests during the 5 steps that the recorder drops, so a demonstration starts at rest as a rollout does. The gripper closes 5 steps after the hand has reached the grasp point, however long the way there was. |
+| same file | `CupStackingRecoveryStateMachine`, used by task `HCIS-CupStacking-SingleArm-v3` only (v3 is the v1 environment). It is the v2 controller with demonstrations that also show how to correct: the hand is displaced by up to 3 cm at random times before the grasp, and only the way back is in the recorded actions. The arm rests during the 5 steps that the recorder drops, so a demonstration starts at rest as a rollout does. The gripper closes 5 steps after the hand has reached the grasp point, however long the way there was. |
 | same file | `CupStackingPromptStateMachine`, used by task `HCIS-CupStacking-SingleArm-v4` only (v4 is the v1 environment). The v3 controller without its standstill above the pink cup. |
 | `tests/test_cup_stacking_controllers.py` | Runs our four controllers on a kinematic arm, without the simulator. |
 | `scripts/datagen/generate.py` | Registers v1 to v4 with their state machines. |

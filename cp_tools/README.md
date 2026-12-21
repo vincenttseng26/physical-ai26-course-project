@@ -277,6 +277,12 @@ What came out:
   prediction). First training: 95/100 (exact McNemar test p = 0.12), second: 93/100 (p = 0.031). The one failure is a missed first
   grasp (1.40 cm from the cup) in episode 93, where the first two policies of iteration 4 miss as well (1.49 and 2.00 cm) and all
   four policies of iterations 2 and 3 succeed. No cup is dropped.
+- Iteration 3, third training, planned grasps (known before its rollout had finished): as expected, more than 1.0 cm from the
+  cup: 1.83 cm (median of the 200 views; its first two policies 1.30 and 1.74 cm). It plans a grasp in all 200 views and keeps
+  30 % [23, 38] of the hand's offset (first two: 21 % and 32 %). The 35 checkpoints evaluated before plan exactly as before.
+- Iteration 3, third training, prediction (written down while its rollout was running): 50 % (39 to 61 %). Its plans are farther
+  from the cup than those of all six known policies, so the prediction is the success rate of the nearest one (iteration 3,
+  second training, 1.74 cm).
 
 ### 4. Evaluate (simulator shell)
 

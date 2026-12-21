@@ -72,6 +72,12 @@ class TestClosedLoop(unittest.TestCase):
             self.assertAlmostEqual(share, keep, delta=0.02)
             self.assertTrue(low - 1e-6 <= share <= high + 1e-6)
 
+    def test_offset_before_and_at_the_grasp(self):
+        result = cl.analyse(approaches(60), approaches(40, error=0.02, keep=0.5))
+        self.assertAlmostEqual(result["offset_cm"]["before"], 2.0, places=6)
+        self.assertAlmostEqual(result["offset_cm"]["grasp"], 1.0, places=6)
+        self.assertIn("2.00 cm 40 steps before the grasp, 1.00 cm at the grasp", cl.describe("x", result))
+
     def test_report_and_figure(self):
         demos = approaches(40)
         runs = approaches(20, error=0.005) + approaches(10, error=0.02, success=False)

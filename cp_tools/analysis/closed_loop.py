@@ -104,11 +104,18 @@ def best_delay(demos: list[Approach], runs: list[Approach], most: int = 12, unti
     return int(np.argmin(distance))
 
 
-def survival(demos: list[Approach], runs: list[Approach], before: int = BEFORE) -> tuple[float, tuple[float, float]]:
-    """Slope of the offset at the grasp over the offset `before` steps earlier, with a bootstrap interval."""
+def offsets(demos: list[Approach], runs: list[Approach], before: int = BEFORE) -> tuple[np.ndarray, np.ndarray]:
+    """Horizontal offsets of the runs from the mean offset of the demonstrations, `before` steps before the grasp and at it; m."""
     demos, runs = ([r for r in rs if r.grasp >= before] for rs in (demos, runs))
     early, late = (np.array([r.offset(r.grasp - k) for r in runs]) - np.mean([d.offset(d.grasp - k) for d in demos], axis=0)
                    for k in (before, 0))
+    return early, late
+
+
+def survival(demos: list[Approach], runs: list[Approach], before: int = BEFORE) -> tuple[float, tuple[float, float]]:
+    """Slope of the offset at the grasp over the offset `before` steps earlier, with a bootstrap interval."""
+    early, late = offsets(demos, runs, before)
+    runs = [r for r in runs if r.grasp >= before]
     slope = lambda i: float((early[i] * late[i]).sum() / (early[i] ** 2).sum())  # noqa: E731
     rng = np.random.default_rng(0)
     boot = [slope(rng.integers(len(runs), size=len(runs))) for _ in range(2000)]
@@ -134,6 +141,9 @@ def analyse(demos: list[Approach], runs: list[Approach]) -> dict:
             commanded, actual = ([100 * np.linalg.norm(r.offset(r.grasp, c)) for r in group] for c in (True, False))
             result["grasp_cm"][name] = {"commanded_median": float(np.median(commanded)), "median": float(np.median(actual)),
                                         "p90": float(np.percentile(actual, 90)), "step_median": float(np.median([r.grasp for r in group]))}
+    early, late = offsets(demos, runs)
+    result["offset_cm"] = {"before": 100 * float(np.median(np.linalg.norm(early, axis=1))),
+                           "grasp": 100 * float(np.median(np.linalg.norm(late, axis=1)))}
     result["survival"], result["survival_ci"] = survival(demos, runs)
     return result
 
@@ -147,6 +157,8 @@ def describe(label: str, r: dict) -> str:
     for name, g in r["grasp_cm"].items():
         lines.append(f"  hand to cup at the grasp, {name:<14} median {g['median']:.2f} cm (commanded {g['commanded_median']:.2f}), "
                      f"90 % below {g['p90']:.2f} cm, at step {g['step_median']:.0f}")
+    lines.append(f"  offset from the demonstrations, median: {r['offset_cm']['before']:.2f} cm {BEFORE} steps before the grasp, "
+                 f"{r['offset_cm']['grasp']:.2f} cm at the grasp")
     lines.append(f"  share of the offset {BEFORE} steps before the grasp that is left at the grasp: {r['survival']:.2f} "
                  f"[{r['survival_ci'][0]:.2f}, {r['survival_ci'][1]:.2f}]")
     return "\n".join(lines)

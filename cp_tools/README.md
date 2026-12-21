@@ -12,7 +12,7 @@ unless the column says otherwise). We evaluate its last checkpoint on the same s
 | Iteration | What is new in its dataset | Episodes | Public evaluation (seed 42) | Other start states (seed 43) | Range test (±15 cm) | Second training (seed 1001), public evaluation | Third training (seed 1002), public evaluation |
 |---|---|---|---|---|---|---|---|
 | 1 | recorded with the provided task, v0 | 147 | 1/100 = 1 % [0, 5] | | | | |
-| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | **51/100 = 51 % [41, 61]** | running |
+| 2 | start states of the evaluation plus a margin, phases that wait for the hand (v1) | 135 | 77/100 = 77 % [68, 84] | | 23/50 | **51/100 = 51 % [41, 61]** | **61/100 = 61 % [51, 70]** |
 | 3 | new placing phases, and the start states that recording 2 had lost (v2) | 198 | 89/100 = 89 % [81, 94] | 90/100 = 90 % [83, 94] | 25/50 | **50/100 = 50 % [40, 60]** | 96/100 = 96 % [90, 98] |
 | 4 | same start states, with displacements of the arm on the way to the cup (v3; 14 episodes v4) | 198 | 95/100 = 95 % [89, 98] | 99/100 = 99 % [95, 100] | 28/50 | 93/100 = 93 % [86, 97] | 99/100 = 99 % [95, 100] |
 
@@ -22,20 +22,22 @@ p = 0.21, and p = 0.012 on the 100 other start states; from 2 to 4, p < 0.001.
 
 **These tests compare trained policies, not datasets.** They cover the chance in the start states, but not the chance in the
 training. The last two columns show how large that is: trained again on the same data, with another seed and nothing else changed,
-the three policies of iteration 3 succeed in 89, 50 and 96 of the same 100 episodes, those of iteration 4 in 95, 93 and 99. We call
-the data of one iteration better than that of another only if each of its policies succeeds in more episodes than each policy of
-the other (rule written down before the results, step 3).
+the three policies of iteration 2 succeed in 77, 51 and 61 of the same 100 episodes, those of iteration 3 in 89, 50 and 96, and
+those of iteration 4 in 95, 93 and 99. We call the data of one iteration better than that of another only if each of its policies
+succeeds in more episodes than each policy of the other (rule written down before the results, step 3).
 
 - From 1 to 2, the gain is larger than the chance in the training, and a test with only one factor changed explains it (cup
   positions, step 6).
 - Iterations 2 and 3 cannot be ranked.
-- Iteration 4 is not better than iteration 3: the third policy of iteration 3 succeeds in 96 episodes, more than two of the three
-  of iteration 4. Against iteration 2, the third training of iteration 2 decides (running).
+- Iteration 4 is better than iteration 2 (93 to 99 against 51 to 77; if both datasets were equally good, this would happen in one
+  of 20 cases), but not better than iteration 3: the third policy of iteration 3 succeeds in 96 episodes, more than two of the
+  three of iteration 4.
 - What the displaced demonstrations of iteration 4 change shows offline: given the same 200 recorded views, with the hand 2 cm
   beside the cup, its three policies plan their grasps 0.67 to 0.72 cm from the cup, those of iterations 2 and 3 1.30 to 1.83 cm;
-  they correct the offset. The third policy of iteration 3 succeeds without this correction, because its hand stays near the
-  demonstrated path; the hands of the other two do not. With iteration 4, all three trainings reach at least 93 % (an
-  observation, not a test written down beforehand).
+  they correct the offset. The third policy of iteration 3 succeeds without this correction: its hand arrives with little offset
+  (0.57 cm from the demonstrations 40 steps before the grasp, as for iteration 4 with 0.43 to 0.63 cm; the first two of
+  iteration 3: 1.42 and 1.93 cm) and keeps it small. With iteration 4, all three trainings reach at least 93 % (an observation,
+  not a test written down beforehand).
 
 ## What was added
 
@@ -253,7 +255,8 @@ What came out:
   it. The policies with the better plans also succeed more often (0.67 cm: 93 %, 0.69: 95 %, 1.30: 89 %, 1.54: 77 %, 1.74: 50 %), and
   interpolating between the two neighbours gave 57 % for 1.68 cm. Leaving out one of the three policies in the middle, this method was
   off by 2 to 9 points, so we expected 45 to 69 % and wrote that down while the rollout was running (commit f0893ef).
-- Rule: the data of iteration 4 is better than that of iteration 2 (95 and 93 against 77 and 51) and of iteration 3 (89 and 50).
+- Rule, after two trainings each: the data of iteration 4 is better than that of iteration 2 (95 and 93 against 77 and 51) and of
+  iteration 3 (89 and 50); the third trainings below changed this for iteration 3.
   Iterations 2 and 3 cannot be ranked.
 
 With two trainings per dataset, the rule is weak: if all three datasets were equally good, the two policies of iteration 4 would
@@ -300,8 +303,10 @@ What came out:
   an offset. This policy corrects no better than the first two of iteration 3: 56 % [51, 62] of the offset 40 steps before the
   grasp is still there at the grasp (first two: 50 and 65 %). But its hand stays near the demonstrated path, at a median of 0.46
   and 0.94 cm from it at steps 100 and 200, against 2.55 and 1.97 cm (first training) and 1.87 and 2.39 cm (second training;
-  `closed_loop.py`, step 6). It does not need to correct an offset that it does not make. The planned grasps measure the
-  correction, not the whole policy.
+  `closed_loop.py`, step 6). More directly: 40 steps before the grasp, its hand is 0.57 cm (median) from where the demonstrations
+  have it relative to the cup, as for the three policies of iteration 4 (0.43 to 0.63 cm), against 1.42 and 1.93 cm for the first
+  two of iteration 3; at the grasp 0.54 cm. It does not need to correct an offset that it does not make. The planned grasps
+  measure the correction, not the whole policy.
 - Rule: the data of iteration 4 (95, 93 and 99) is not better than that of iteration 3 (89, 50 and 96), because the third policy of
   iteration 3 succeeds more often than two of the three of iteration 4.
 - Iteration 2, third training, planned grasps (known before its rollout had finished): as expected, more than 1.0 cm from the
@@ -309,6 +314,19 @@ What came out:
   30 % [22, 37] of the hand's offset (first two: 25 % and 30 %). The 40 checkpoints evaluated before plan exactly as before.
 - Iteration 2, third training, prediction (written down while its rollout was running, with the method unchanged although it
   failed for iteration 3): 74 % (63 to 86 %).
+- Iteration 2, third training, rollout: 61/100 [51, 70], 2 points below the predicted range, so **this prediction failed too**.
+  First training: 77/100 (exact McNemar test p = 0.014), second: 51/100 (p = 0.2). 38 of its 39 failures are a missed first grasp
+  (one drops the cup). Its hand also arrives with less offset than the first two of iteration 2 (0.76 cm 40 steps before the
+  grasp, against 1.13 and 1.60 cm), but it does not correct it and drifts away to 1.00 cm at the grasp (96 % [84, 106] of the
+  offset left; first two: 60 and 73 %).
+- Rule, after three trainings each: the data of iteration 4 (95, 93 and 99) is better than that of iteration 2 (77, 51 and 61), but
+  not better than that of iteration 3 (89, 50 and 96). Iterations 2 and 3 cannot be ranked. The chance of 1 in 84 that we wrote
+  down was for the three policies of iteration 4 being the best three of nine; that did not happen. For iteration 4 against 2
+  alone, equally good datasets would give this result in one of 20 cases.
+- Predictions from the planned grasps: 2 of the 4 later policies within the range (iteration 2, second training: 51 % in 45 to
+  69 %; iteration 4, third: 99 % in 83 to 100 %), 2 outside (iteration 3, third: 96 % against 39 to 61 %; iteration 2, third: 61 %
+  against 63 to 86 %). The planned grasps tell how well a policy corrects an offset of 2 cm, which decides little for a policy that
+  rarely has one.
 
 ### 4. Evaluate (simulator shell)
 
@@ -378,6 +396,8 @@ python $A/plot_grasp_error.py outputs/analysis/failure_modes_it1.csv outputs/ana
 # how close the hand comes to the cup in the rollouts, next to the demonstrations
 python $A/closed_loop.py --policy "Iteration 2" outputs/rollout_record/act_it2 "datasets/${HF_USER}/cupstack_it2" \
     --out outputs/analysis
+# (it also prints the offset 40 steps before the grasp; for the nine policies of iterations 2 to 4 we gave one --policy each
+#  and --out outputs/analysis/closed_loop_trainings)
 # without the simulator: is the predicted grasp right on new starts, and does the policy find the cup in its images
 # or infer it from its own joint angles? (needs a GPU)
 python $A/probe_policy.py --checkpoint outputs/train/act_it2/checkpoints/*0/pretrained_model \

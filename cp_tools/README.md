@@ -266,6 +266,14 @@ had finished:
   same method makes for one of the six from the other five, 11.4 points (method and number written down before any of the three
   new policies had planned a grasp).
 
+What came out:
+
+- Iteration 4, third training, planned grasps (known before its rollout had finished): as expected, 0.72 cm from the cup (median
+  of the 200 views; its first two policies 0.69 and 0.67 cm). In 11 of the 200 views it does not close the gripper within the 100
+  steps that it predicts; if these count as the worst, the median is 0.73 cm. It keeps none of the hand's offset (-3.2 % [-6.5,
+  0.1]). Run again, the 30 checkpoints of the first two trainings plan exactly as before (same views, same numbers).
+- Iteration 4, third training, prediction (written down while its rollout was running): 95 % (83 to 100 %).
+
 ### 4. Evaluate (simulator shell)
 
 We always evaluate the last checkpoint, so no checkpoint is selected by its evaluation result.

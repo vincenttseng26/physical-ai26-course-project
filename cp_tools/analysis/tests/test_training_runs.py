@@ -33,7 +33,8 @@ class Figure(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         policies = {f"{run}@{step}": {"distance_cm": {"median": value}} for run, step, value in
-                    (("it3", 40000, 1.4), ("it3", 20000, 1.3), ("it3_s1001", 20000, 1.0), ("it3_s1001", 40000, 1.7), ("other", 20000, 9.0))}
+                    (("it3", 40000, 1.4), ("it3", 20000, 1.3), ("it3_s1001", 20000, 1.0), ("it3_s1001", 40000, 1.7),
+                     ("it3_s1002", 20000, 1.1), ("it3_s1002", 40000, 1.2), ("other", 20000, 9.0))}
         (self.dir / "plans.json").write_text(json.dumps({"policies": policies}))
         for name, losses in (("a.log", (2.0, 0.2, 0.1)), ("b.log", (2.0, 0.1, 0.05))):
             (self.dir / name).write_text("'log_freq': 200\n" + "".join(
@@ -66,6 +67,7 @@ class Figure(unittest.TestCase):
         first, second = json.loads((d / "out.json").read_text())
         self.assertEqual((first["success_rate"], second["success_rate"]), (0.9, 0.5))  # aborted episodes do not count
         self.assertEqual((first["again"], second["again"]), (False, True))
+        self.assertEqual((first["training"], second["training"]), (1, 2))
         self.assertEqual(second["median_cm"], [1.0, 1.7])
         self.assertAlmostEqual(second["mean_loss_last_10pct"], 0.05)
         self.assertIn("Iteration 3 (second training)", text)
@@ -74,6 +76,24 @@ class Figure(unittest.TestCase):
         code, text = self.run_main("--run", "Iteration 1", "-", self.dir / "a.log", "-", "--run", "Iteration 3", "it3", "-", "-")
         self.assertEqual(code, 0)
         self.assertEqual(text.count("no rollout"), 2)
+
+    def test_further_trainings_are_counted_per_label(self):
+        d = self.dir
+        code, text = self.run_main("--run", "Iteration 3", "it3", d / "a.log", d / "a.jsonl", "--run", "Iteration 2", "other", "-", "-",
+                                   "--again", "Iteration 3", "it3_s1001", d / "b.log", d / "b.jsonl",
+                                   "--again", "Iteration 2", "it3_s1001", "-", "-",
+                                   "--again", "Iteration 3", "it3_s1002", "-", d / "a.jsonl")
+        self.assertEqual(code, 0)
+        summary = json.loads((d / "out.json").read_text())
+        self.assertEqual([(e["label"], e["training"]) for e in summary],
+                         [("Iteration 3", 1), ("Iteration 2", 1), ("Iteration 3", 2), ("Iteration 2", 2), ("Iteration 3", 3)])
+        self.assertEqual(summary[-1]["median_cm"], [1.1, 1.2])
+        self.assertIn("Iteration 3 (third training)", text)
+        self.assertIn("Iteration 2 (second training)", text)
+
+    def test_at_most_three_trainings_per_label(self):
+        with self.assertRaises(SystemExit):
+            self.run_main("--run", "Iteration 3", "it3", "-", "-", *["--again", "Iteration 3", "it3_s1001", "-", "-"] * 3)
 
     def test_a_second_training_needs_a_first_one(self):
         with self.assertRaises(SystemExit):

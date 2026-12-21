@@ -260,8 +260,11 @@ had finished:
   89 % of the episodes, and we expect nothing narrower than that.
 - Same rule as above; a tie does not count as more. If all three datasets were equally good, the three policies of iteration 4
   would be the best three of the nine in one of 84 cases.
-- For each new policy, we predict its success from its planned grasps alone, in the same way as above (interpolation between the
-  two neighbouring policies, now among the six of the first two trainings), and push the prediction before its rollout has finished.
+- For each new policy, we predict its success from its planned grasps alone and push the prediction before its rollout has
+  finished (`predict_success.py` below): linear interpolation between the two neighbouring policies among the six of the first two
+  trainings, beyond them the success rate of the nearest one. The range is the prediction plus or minus the largest error that the
+  same method makes for one of the six from the other five, 11.4 points (method and number written down before any of the three
+  new policies had planned a grasp).
 
 ### 4. Evaluate (simulator shell)
 
@@ -349,12 +352,19 @@ python $A/probe_offsets.py --out outputs/analysis \
 # the same question for every saved checkpoint: does the planned grasp still change during the training?
 python $A/probe_offsets.py --out outputs/analysis/probe_offsets_steps \
     --rollouts "Iteration 2" outputs/rollout_record/act_it2 --rollouts "Iteration 3" outputs/rollout_record/act_it3 \
-    $(for it in it2 it2_s1001 it3 it3_s1001 it4 it4_s1001; do for c in 020000 040000 060000 080000 100000; do
-          echo --policy "$it@$c" "outputs/train/act_$it/checkpoints/$c/pretrained_model"; done; done)
+    $(for it in it2 it2_s1001 it2_s1002 it3 it3_s1001 it3_s1002 it4 it4_s1001 it4_s1002; do
+          for c in 020000 040000 060000 080000 100000; do
+              echo --policy "$it@$c" "outputs/train/act_$it/checkpoints/$c/pretrained_model"; done; done)
 # what the training loss hides: loss next to the planned grasps of the checkpoints, with the success rate of the last one
+# (each further --again of the same label is the next training: dashed, then dash-dotted)
 python $A/plot_training_runs.py --plans outputs/analysis/probe_offsets_steps/probe_offsets.json \
     --run "Iteration 3" it3 <train_it3.log> <it3.jsonl> --again "Iteration 3" it3_s1001 <train_it3_s1001.log> <it3_s1001.jsonl> \
-    --out outputs/analysis/training_runs.png
+    --again "Iteration 3" it3_s1002 <train_it3_s1002.log> <it3_s1002.jsonl> --out outputs/analysis/training_runs.png
+# success predicted from the planned grasps alone, before the rollout: interpolation over the known policies, range = largest
+# error with one of them left out
+python $A/predict_success.py --plans outputs/analysis/probe_offsets_steps/probe_offsets.json \
+    $(for it in it2 it3 it4 it2_s1001 it3_s1001 it4_s1001; do echo --known $it outputs/rollout_record/act_$it/rollout.jsonl; done) \
+    --predict it4_s1002 it3_s1002 it2_s1002
 python $A/plot_train_loss.py <train_it1.log> <train_it2.log> --labels "iteration 1" "iteration 2" \
     --out outputs/analysis/loss.png --logy
 # range test: success by which cup starts outside the training range, and by how far

@@ -3,8 +3,9 @@
 
 The right panel takes the file of probe_offsets.py, run with one --policy per checkpoint and labels "<run>@<step>". It
 shows the median distance between the planned grasp and the cup on the same recorded views for every checkpoint. The
-number at the end of a line is the success rate of the last checkpoint in a rollout. A run given with --again is a second
-training on the data of the run with the same label: same colour, dashed.
+number at the end of a line is the success rate of the last checkpoint in a rollout. A run given with --again is a further
+training on the data of the run with the same label, in the order given: same colour, dashed for the second training and
+dash-dotted for the third.
 
 Usage (general environment):
   python plot_training_runs.py --plans outputs/analysis/probe_offsets_steps/probe_offsets.json \
@@ -33,6 +34,8 @@ from summarize_rollout import COUNTED, load_log  # noqa: E402
 
 LIMIT_CM = 1.25  # a first grasp within this distance nearly always succeeds (plot_grasp_error.py --near)
 SMOOTH = 1000  # steps
+LINES = {1: "-", 2: (0, (4, 1.6)), 3: (0, (6, 1.5, 1.2, 1.5))}  # line style of the first, second and third training
+ORDINAL = {2: "second", 3: "third"}
 
 
 def checkpoints(plans: dict, key: str) -> tuple[list[int], list[float]]:
@@ -90,14 +93,17 @@ def main(argv: list[str] | None = None) -> int:
     unknown = [r[0] for r in args.again if r[0] not in first]
     if unknown:
         ap.error(f"--again without a --run of the same label: {', '.join(unknown)}")
+    if any([r[0] for r in args.again].count(label) > len(LINES) - 1 for label in first):
+        ap.error(f"at most {len(LINES) - 1} --again per label")
 
     plt.rcParams.update({"font.size": 8, "axes.titlesize": 9})
     fig, (loss_ax, plan_ax) = plt.subplots(1, 2, figsize=(7.2, 2.5))
-    ends, summary = [], []
+    ends, summary, trainings = [], [], {}
     for again, (label, key, log, rollout) in [(False, r) for r in args.run] + [(True, r) for r in args.again]:
+        training = trainings[label] = trainings.get(label, 1) + 1 if again else 1
         number = int(m.group()) if (m := re.search(r"\d+", label)) else first.index(label) + 1
-        style = {"color": RUN_COLORS[(number - 1) % len(RUN_COLORS)], "ls": (0, (4, 1.6)) if again else "-"}
-        entry = {"label": label, "key": key, "again": again, "success_rate": success_rate(rollout)}
+        style = {"color": RUN_COLORS[(number - 1) % len(RUN_COLORS)], "ls": LINES[training]}
+        entry = {"label": label, "key": key, "again": again, "training": training, "success_rate": success_rate(rollout)}
         if log != "-":
             df, freq = parse_log(Path(log))
             if df.empty:
@@ -115,8 +121,8 @@ def main(argv: list[str] | None = None) -> int:
 
     loss_ax.set_yscale("log")
     loss_ax.set(title="(a) Training loss", xlabel="training steps (thousands)", ylabel="loss")
-    if args.again:
-        loss_ax.plot([], [], color="0.3", lw=1.2, ls=(0, (4, 1.6)), label="second training")
+    for training in sorted({e["training"] for e in summary} - {1}):
+        loss_ax.plot([], [], color="0.3", lw=1.2, ls=LINES[training], label=f"{ORDINAL[training]} training")
     loss_ax.legend(frameon=False, fontsize=7)
     plan_ax.set(title="(b) Planned grasps of the checkpoints", xlabel="training steps (thousands)",
                 ylabel="distance to the cup (cm)")
@@ -141,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     plt.close(fig)
     args.out.with_suffix(".json").write_text(json.dumps(summary, indent=2))
     for e in summary:
-        print(f"{e['label']}{' (second training)' if e['again'] else ''}: "
+        repeat = f" ({ORDINAL[e['training']]} training)" if e["again"] else ""
+        print(f"{e['label']}{repeat}: "
               + (f"loss {e['mean_loss_last_10pct']:.4f}; " if "mean_loss_last_10pct" in e else "")
               + ("planned grasps " + ", ".join(f"{s // 1000}k {m:.2f}" for s, m in zip(e["steps"], e["median_cm"])) + " cm; " if "steps" in e else "")
               + (f"success {100 * e['success_rate']:.0f} %" if e["success_rate"] is not None else "no rollout"))

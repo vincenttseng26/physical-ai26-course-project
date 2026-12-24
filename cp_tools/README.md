@@ -104,6 +104,30 @@ The simulator environment already uses the CUDA 12.8 build.
 Versions used: Isaac Sim 5.1.0, Isaac Lab 0.54.3, LeIsaac 0.4.0, LeRobot 0.4.4, PyTorch 2.7.0+cu128,
 Ubuntu 24.04, NVIDIA driver 580.126, RTX 5080 16 GB.
 
+## Published datasets and checkpoint
+
+| | Hugging Face | Commit |
+|---|---|---|
+| Dataset of iteration 1 | [cupstack_it1](https://huggingface.co/datasets/vincenttseng26/cupstack_it1) | `d3e78387abd5dfb788e18f30619b4b8a5ef461a9` |
+| Dataset of iteration 2 | [cupstack_it2](https://huggingface.co/datasets/vincenttseng26/cupstack_it2) | `ba70c5b146f1aaee3e7e92e046c6752009d2452c` |
+| Dataset of iteration 3 | [cupstack_it3](https://huggingface.co/datasets/vincenttseng26/cupstack_it3) | `2fad834709554a2a129cb7ce59e91b02f0192ba9` |
+| Dataset of iteration 4 | [cupstack_it4](https://huggingface.co/datasets/vincenttseng26/cupstack_it4) | `120bf40418528bd6ad1e40f0f2491cbda3228ebd` |
+| Best checkpoint (iteration 4, training seed 1002: 99 of 100) | [act_it4_s1002](https://huggingface.co/vincenttseng26/act_it4_s1002) | `eafc023ef83a655ad5b6d86ee6e6319aa03aa002` |
+
+The files are those that we used, byte for byte. With them, the verification in step 2, the training in step 3 and the evaluation in
+step 4 run without a recording:
+
+```bash
+uv run hf download vincenttseng26/cupstack_it4 --repo-type dataset --revision 120bf40418528bd6ad1e40f0f2491cbda3228ebd \
+    --local-dir datasets/vincenttseng26/cupstack_it4
+uv run python scripts/store.py ingest --dataset datasets/vincenttseng26/cupstack_it4
+uv run python scripts/store.py verify --store stores/cupstack_it4 \
+    --spec my_specs/cup_stacking/{object_pose,image_augmentation,object_property,relative_position}.ttl
+
+uv run hf download vincenttseng26/act_it4_s1002 --revision eafc023ef83a655ad5b6d86ee6e6319aa03aa002 \
+    --local-dir outputs/train/act_it4_s1002/checkpoints/last/pretrained_model   # then step 4 with NAME=it4_s1002
+```
+
 ## Reproduce
 
 Run everything from the repository root. Steps 1 and 4 run in the simulator shell (`make launch-sim`

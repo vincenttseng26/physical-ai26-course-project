@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Tests of cube_sorting.py with synthetic traces, logs and stores.
+
+  .venv/bin/python -I cp_tools/analysis/tests/test_cube_sorting_analysis.py
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import cube_sorting as cs  # noqa: E402
+from data_verification import ingest_dataset, verify_store  # noqa: E402
+
+SPEC = Path(__file__).resolve().parents[3] / "my_specs" / "cube_sorting" / "goal_assignment.ttl"
+RGB = {"red": (0.80, 0.03, 0.03), "green": (0.03, 0.45, 0.06), "blue": (0.03, 0.10, 0.80)}
+X, Y, TABLE, START = (8.83, 9.00, 9.17), 6.60, 0.8975, (9.0, 6.42)
+DIAGONAL = np.eye(3, dtype=bool)
+T = 200
+
+
+def slots_of(color, slot):
+    """Slot of the red, green and blue platform when the platform of ``color`` stands in ``slot``."""
+    free = [s for s in range(3) if s != slot]
+    return [slot if c == color else free.pop(0) for c in range(3)]
+
+
+def trace(color, slot, *path):
+    """A trace of T steps from (first step, xy, height above the table, fingers open) entries; the hand follows the cube."""
+    cube, fingers = np.zeros((T, 3)), np.full((T, 9), 0.04)
+    for (start, xy, height, is_open), end in zip(path, [*(p[0] for p in path[1:]), T]):
+        cube[start:end] = (*xy, TABLE + height)
+        fingers[start:end, 7:9] = 0.04 if is_open else 0.02
+    data = {"cube": cube, "hand": cube + [0.003, 0.004, 0.1], "joint_pos": fingers,
+            "action": np.column_stack([np.zeros((T, 7)), np.where(fingers[:, 7] < 0.03, -1.0, 1.0)])}
+    return data | {f"{c}_platform": np.tile([X[s], Y, 0.88], (T, 1)) for c, s in zip(cs.COLORS, slots_of(color, slot))}
+
+
+def place(color, slot, target):
+    """Carry the cube to the slot ``target``."""
+    return trace(color, slot, (0, START, 0, True), (50, START, 0, False), (60, START, 0.12, False), (120, (X[target], Y), 0.01, False), (130, (X[target], Y), 0.01, True))
+
+
+def record(episode, color, slot, status):
+    slots = slots_of(color, slot)
+    positions = {"cube": [*START, TABLE]} | {f"{c}_platform": [X[s], Y, 0.88] for c, s in zip(cs.COLORS, slots)}
+    colors = {"cube": list(RGB[cs.COLORS[color]])} | {f"{c}_platform": list(RGB[c]) for c in cs.COLORS}
+    return {"type": "episode", "episode": episode, "status": status, "factors": {"object_position": positions, "object_color": colors}}
+
+
+def write_rollout(folder, episodes):
+    """episodes: (color, slot, slot the cube is put in, or None for no grasp); success when it is the right slot."""
+    folder.mkdir(parents=True)
+    lines = [{"type": "header", "version": 1, "seed": 42}]
+    for i, (color, slot, target) in enumerate(episodes):
+        data = trace(color, slot, (0, START, 0, True)) if target is None else place(color, slot, target)
+        np.savez(folder / f"ep_{i:03d}.npz", **data)
+        lines.append(record(i, color, slot, "succeeded" if target == slot else "failed"))
+    (folder / "rollout.jsonl").write_text("\n".join(map(json.dumps, lines)))
+    return folder
+
+
+def write_store(root, combinations, each=15):
+    """The store of a dataset with ``each`` episodes per combination, verified with the spec of this project."""
+    names = ("cube", *(f"{c}_platform" for c in cs.COLORS))
+    vector = {"dtype": "float32", "shape": [3]}
+    features = {f"{kind}.{n}": {**vector, "names": list(axes)} for kind, axes in (("object_position", "xyz"), ("object_color", "rgb")) for n in names}
+    rows = []
+    for episode, (color, slot) in enumerate(c for c in combinations for _ in range(each)):
+        factors = record(0, color, slot, "succeeded")["factors"]
+        for frame, cube in enumerate(([*START, TABLE], [X[slot], Y, TABLE + 0.01])):
+            row = {"episode_index": episode, "frame_index": frame}
+            row |= {f"object_position.{n}": cube if n == "cube" else factors["object_position"][n] for n in names}
+            rows.append(row | {f"object_color.{n}": factors["object_color"][n] for n in names})
+    data = root / "dataset"
+    (data / "meta").mkdir(parents=True)
+    (data / "data" / "chunk-000").mkdir(parents=True)
+    (data / "meta" / "info.json").write_text(json.dumps({"codebase_version": "v3.0", "fps": 60, "features": features}))
+    pq.write_table(pa.Table.from_pylist(rows), data / "data" / "chunk-000" / "file-000.parquet")
+    store, _ = ingest_dataset(data, root / "stores")
+    verify_store(store, [SPEC])
+    return store.root
+
+
+class TestEnding(unittest.TestCase):
+    def mode(self, data, color=0):
+        result = cs.ending(data, color)
+        return result["mode"], result["chosen_slot"]
+
+    def test_released_above_a_platform(self):
+        self.assertEqual(self.mode(place(0, 0, 2)), ("wrong platform", 2))
+        self.assertEqual(self.mode(place(0, 1, 1)), ("own platform", 1))
+        result = cs.ending(place(0, 0, 2), 0)
+        self.assertEqual(result["release_step"], 130)
+        self.assertAlmostEqual(result["grasp_error_cm"], 0.5)
+
+    def test_not_grasped_held_and_dropped(self):
+        beside = (8.915, 6.60)  # between two platforms
+        self.assertEqual(self.mode(trace(0, 0, (0, START, 0, True), (50, START, 0, False), (60, START, 0, True))), ("not grasped", None))
+        self.assertEqual(self.mode(trace(0, 0, (0, START, 0, True), (50, START, 0, False), (60, START, 0.12, False))), ("held", None))
+        self.assertEqual(self.mode(trace(0, 0, (0, START, 0, True), (50, START, 0.12, False), (90, beside, 0, True))), ("dropped", None))
+        lost = trace(0, 0, (0, START, 0, True), (50, START, 0.12, False), (90, beside, 0, False))  # slips out of the closed gripper
+        self.assertEqual(self.mode(lost), ("dropped", None))
+
+    def test_the_first_release_above_a_platform_decides(self):
+        again = trace(0, 0, (0, START, 0, True), (30, START, 0.05, False), (50, START, 0, True), (80, START, 0.12, False),
+                      (120, (X[1], Y), 0.01, True), (150, (X[1], Y), 0.12, False), (180, (X[2], Y), 0.01, True))
+        self.assertEqual(self.mode(again), ("wrong platform", 1))
+
+    def test_never_closed(self):
+        self.assertIsNone(cs.ending(trace(0, 0, (0, START, 0, True)), 0)["grasp_error_cm"])
+
+
+class TestSummary(unittest.TestCase):
+    def test_combination_of_a_run(self):
+        for color in range(3):
+            for slot in range(3):
+                self.assertEqual(cs.combination(record(0, color, slot, "failed")["factors"]), (color, slot))
+
+    def test_recorded_and_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            episodes = [(0, 0, 0), (1, 1, 1), (2, 2, None), (0, 1, 0), (0, 1, 2), (1, 0, 0)]
+            runs = cs.load_policy(write_rollout(Path(tmp) / "run", episodes))
+        result = cs.describe(runs, DIAGONAL)
+        self.assertEqual([(result[k]["successes"], result[k]["runs"]) for k in ("all", "recorded", "missing")], [(3, 6), (2, 3), (1, 3)])
+        self.assertEqual(result["recorded"]["modes"]["not grasped"], 1)
+        self.assertEqual(result["missing"]["modes"]["wrong platform"], 2)
+        self.assertEqual(result["missing"]["wrong_platform_in_a_recorded_slot_of_the_color"], 1)  # red in the left slot
+        wins, n = cs.success_table(runs)
+        self.assertEqual((wins.sum(), n.sum(), n[0, 1], wins[1, 0]), (3, 6, 2, 1))
+
+    def test_an_aborted_run_does_not_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_rollout(Path(tmp) / "run", [(0, 0, 0), (1, 1, 1)])
+            path = folder / "rollout.jsonl"
+            path.write_text(path.read_text() + "\n" + json.dumps(record(2, 0, 0, "aborted")))
+            self.assertEqual(len(cs.load_policy(folder)), 2)
+
+
+class TestExpectations(unittest.TestCase):
+    @staticmethod
+    def policy(recorded, missing, wrong=1.0, everything=0.0):
+        failures = round(100 * (1 - missing))
+        modes = dict.fromkeys(cs.MODES, 0) | {"wrong platform": round(wrong * failures)}
+        return {"all": {"rate": everything}, "recorded": {"rate": recorded, "runs": 100, "successes": round(100 * recorded)},
+                "missing": {"rate": missing, "runs": 100, "successes": round(100 * missing), "modes": modes}}
+
+    def met(self, **policies):
+        return [row["met"] for row in cs.expectations(policies)]
+
+    def test_every_policy_has_to_meet_them(self):
+        good = self.policy(0.8, 0.1)
+        self.assertEqual(self.met(D1=[good, good]), [True, True, True])
+        self.assertEqual(self.met(D1=[good, self.policy(0.79, 0.11, 0.5)]), [False, False, False])
+        self.assertEqual(self.met(D2=[self.policy(0.9, 0.6)]), [True])
+        self.assertEqual(self.met(D2=[self.policy(0.9, 0.6), self.policy(0.9, 0.75)]), [False])
+        self.assertEqual(self.met(D3=[self.policy(0, 0, everything=0.8)]), [True])
+        self.assertEqual(self.met(D3=[self.policy(0, 0, everything=0.79)]), [False])
+
+    def test_rule(self):
+        self.assertTrue(cs.better([60, 70, 80], [59, 10, 20]))
+        self.assertFalse(cs.better([60, 70, 80], [60, 10, 20]))
+        self.assertEqual(cs.chance(3, 3), 1 / 20)
+
+
+class TestMain(unittest.TestCase):
+    def run_tool(self, tmp, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cs.main([*args, "--out", str(tmp / "out")]), 0)
+        return out.getvalue(), json.loads((tmp / "out" / "summary.json").read_text())
+
+    def test_whole_tool(self):
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            everything = [(c, s) for c in range(3) for s in range(3)]
+            memory = [(c, s, c) for c, s in everything]  # always the slot the color had in the recording
+            args = ["--store", "D1", str(write_store(tmp / "d1", [(c, c) for c in range(3)])), "--store", "D3", str(write_store(tmp / "d3", everything))]
+            for i in range(3):
+                args += ["--policy", "D1", str(write_rollout(tmp / f"d1_{i}", memory)), "--policy", "D3", str(write_rollout(tmp / f"d3_{i}", [(c, s, s) for c, s in everything]))]
+            text, result = self.run_tool(tmp, *args)
+            d1 = result["datasets"]["D1"]
+            self.assertEqual((d1["minimum"], d1["episodes_per_combination"]), (15, [[15, 0, 0], [0, 15, 0], [0, 0, 15]]))
+            self.assertEqual((d1["together"]["recorded"]["successes"], d1["together"]["missing"]["successes"]), (9, 0))
+            self.assertEqual(d1["together"]["missing"]["wrong_platform_in_a_recorded_slot_of_the_color"], 18)
+            self.assertEqual([r["met"] for r in result["expectations"]], [True] * 4)
+            self.assertEqual([(r["better"], r["than"]) for r in result["rule"] if r["holds"]], [("D3", "D1")])
+            self.assertIn("D3 is better than D1 ([9, 9, 9] vs [3, 3, 3]; by chance 1 in 20)", text)
+            for figure in ("combinations.png", "endings.png"):
+                self.assertGreater((tmp / "out" / figure).stat().st_size, 5000)
+
+    def test_refused(self):
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            store = str(write_store(tmp / "s", [(0, 0)]))
+            a, b = write_rollout(tmp / "a", [(0, 0, 0)]), write_rollout(tmp / "b", [(0, 1, 0)])
+            with self.assertRaises(SystemExit) as error:
+                self.run_tool(tmp, "--store", "D1", store, "--policy", "D1", str(a), "--policy", "D1", str(b))
+            self.assertIn("not evaluated on the same episodes", str(error.exception))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.run_tool(tmp, "--store", "D1", store, "--policy", "D2", str(a))
+
+
+if __name__ == "__main__":
+    unittest.main()

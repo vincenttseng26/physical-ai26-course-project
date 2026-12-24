@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Cube Sorting: success per combination (color of the cube, slot of its platform), how the other episodes ended, and the
+check of the expectations and of the rule in cp_tools/CUBE_SORTING.md.
+
+A combination counts as recorded when the Goal Assignment check of the dataset's store finds enough episodes of it, so
+"recorded" is what the verification said before the training, not what the recording was meant to hold.
+
+How an episode ended is read from the trace of cp_tools/rollout_record.py. A release is a step at which both fingers open
+after the cube was lifted; the first release above a platform decides, because a policy may pick the cube up again.
+  success         the success term of the task held (status in the rollout log)
+  wrong platform  released above the platform of another color
+  own platform    released above its own platform, but the success term never held (too far from the center, or knocked off)
+  dropped         lifted, but never released above a platform
+  held            still in the gripper at the end
+  not grasped     never lifted
+
+Usage (general environment), one --policy per rollout folder:
+  python cube_sorting.py --out outputs/analysis/cube_sorting \\
+      --store D1 stores/cubesort_d1 --policy D1 outputs/rollout_record/sort_d1_s1000 --policy D1 outputs/rollout_record/sort_d1_s1001 ...
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from summarize_rollout import wilson  # noqa: E402
+
+COLORS = ("red", "green", "blue")
+SLOTS = ("left", "middle", "right")
+MODES = ("success", "wrong platform", "own platform", "dropped", "held", "not grasped")
+MODE_COLORS = ("#2a78d6", "#d9480f", "#f2a65a", "#8d6cab", "#5c5c5c", "#bdbdbd")
+LIFT = 0.03  # m above the table: three times the height of a platform
+OPEN = 0.03  # m, both fingers, as in the success term
+HALF_PLATFORM = 0.05  # m
+
+
+# ---- One episode ------------------------------------------------------------------
+
+
+def combination(factors: dict) -> tuple[int, int]:
+    """(color of the cube, slot of the platform of that color), from the start of a run."""
+    color = int(np.argmax(factors["object_color"]["cube"]))
+    x = [factors["object_position"][f"{c}_platform"][0] for c in COLORS]
+    return color, int(np.argsort(np.argsort(x))[color])
+
+
+def ending(trace, color: int) -> dict:
+    """How an episode without success ended, and the slot of the platform the cube was released above."""
+    cube, hand, fingers = (np.asarray(trace[k], dtype=float) for k in ("cube", "hand", "joint_pos"))
+    platforms = [np.asarray(trace[f"{c}_platform"], dtype=float)[0] for c in COLORS]
+    closed = np.asarray(trace["action"])[:, 7] < 0
+    first_close = int(np.argmax(closed)) if closed.any() else None
+    result = {
+        "mode": "not grasped", "chosen_slot": None, "release_step": None,
+        "grasp_error_cm": None if first_close is None else 100 * float(np.linalg.norm(hand[first_close, :2] - cube[first_close, :2])),
+    }
+    height = cube[:, 2] - float(np.median(cube[:30, 2]))  # the hand is still far away in the first 0.5 s
+    if not (height >= LIFT).any():
+        return result
+    is_open = fingers[:, 7:9].min(axis=1) >= OPEN
+    opened = np.flatnonzero(is_open & ~np.r_[True, is_open[:-1]])
+    order = np.argsort(np.argsort([p[0] for p in platforms]))
+    for step in opened[opened > np.argmax(height >= LIFT)]:
+        for c, platform in enumerate(platforms):
+            if np.abs(cube[step, :2] - platform[:2]).max() <= HALF_PLATFORM:
+                return {**result, "mode": "own platform" if c == color else "wrong platform", "chosen_slot": int(order[c]), "release_step": int(step)}
+    return {**result, "mode": "held" if height[-1] >= LIFT and not is_open[-1] else "dropped"}
+
+
+def load_policy(folder: Path) -> pd.DataFrame:
+    """One row per finished episode of a rollout folder (rollout.jsonl and ep_XXX.npz)."""
+    rows = []
+    for line in (folder / "rollout.jsonl").read_text().splitlines():
+        record = json.loads(line)
+        if record["type"] != "episode" or record["status"] == "aborted":
+            continue
+        color, slot = combination(record["factors"])
+        with np.load(folder / f"ep_{record['episode']:03d}.npz") as trace:
+            row = {"episode": record["episode"], "color": color, "slot": slot, "success": record["status"] == "succeeded", **ending(trace, color)}
+        if row["success"]:
+            row |= {"mode": "success", "chosen_slot": slot}
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("episode")
+
+
+# ---- Policies and datasets ---------------------------------------------------------
+
+
+def recorded_combinations(store_path: Path, spec: str = "goal_assignment") -> tuple[np.ndarray, int]:
+    """Episodes per combination in the dataset (3 x 3, color x slot) and the minimum, from the store of the dataset."""
+    from data_verification import open_store
+    from data_verification.verify import check_spec
+
+    report, _ = check_spec(open_store(store_path), spec)
+    if report.errors:
+        raise SystemExit(f"error: {store_path}: {'; '.join(report.errors)}")
+    (table,) = report.axes[0].coverage
+    counts = np.array([[table.count((f"{c}_platform", s)) for s in SLOTS] for c in COLORS])
+    return counts, table.req.min_episodes
+
+
+def success_table(runs: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Successes and runs per combination, 3 x 3."""
+    wins, n = np.zeros((3, 3), int), np.zeros((3, 3), int)
+    np.add.at(n, (runs["color"], runs["slot"]), 1)
+    np.add.at(wins, (runs["color"], runs["slot"]), runs["success"].astype(int))
+    return wins, n
+
+
+def share(wins: int, n: int) -> dict:
+    low, high = wilson(wins, n)
+    return {"successes": int(wins), "runs": int(n), "rate": wins / n if n else None, "low": low, "high": high}
+
+
+def describe(runs: pd.DataFrame, recorded: np.ndarray) -> dict:
+    """Success on all, the recorded and the missing combinations, and the endings, of one or several policies."""
+    known = recorded[runs["color"], runs["slot"]]
+    parts = {"all": runs, "recorded": runs[known], "missing": runs[~known]}
+    result = {name: {**share(part["success"].sum(), len(part)), "modes": {m: int((part["mode"] == m).sum()) for m in MODES}} for name, part in parts.items()}
+    wrong = parts["missing"][parts["missing"]["mode"] == "wrong platform"]
+    in_recorded_slot = [bool(recorded[c, int(s)]) for c, s in zip(wrong["color"], wrong["chosen_slot"])]
+    result["missing"]["wrong_platform_in_a_recorded_slot_of_the_color"] = int(sum(in_recorded_slot))
+    return result
+
+
+def better(a: list[float], b: list[float]) -> bool:
+    """The rule: every policy of dataset a succeeds in more episodes than every policy of dataset b."""
+    return min(a) > max(b)
+
+
+def chance(n_a: int, n_b: int) -> float:
+    """How often the rule holds for a given one of two equally good datasets, with n_a and n_b policies."""
+    orders = list(itertools.combinations(range(n_a + n_b), n_a))
+    return 1 / len(orders)
+
+
+def expectations(policies: dict[str, list[dict]]) -> list[dict]:
+    """The first three expectations of CUBE_SORTING.md, each for every policy of the dataset."""
+    rows = []
+
+    def add(number, dataset, text, values, ok):
+        rows.append({"number": number, "dataset": dataset, "text": text, "values": [round(100 * v, 1) for v in values], "met": bool(all(map(ok, values)))})
+
+    if d1 := policies.get("D1"):
+        add(1, "D1", "at least 80 % on the recorded combinations", [p["recorded"]["rate"] for p in d1], lambda v: v >= 0.80)
+        add(1, "D1", "at most 10 % on the missing combinations", [p["missing"]["rate"] for p in d1], lambda v: v <= 0.10)
+        failures = [p["missing"]["runs"] - p["missing"]["successes"] for p in d1]
+        add(1, "D1", "more than half of the failures there end on a wrong platform",
+            [p["missing"]["modes"]["wrong platform"] / max(1, f) for p, f in zip(d1, failures)], lambda v: v > 0.5)
+    if d2 := policies.get("D2"):
+        add(2, "D2", "at least 20 points worse on the missing than on the recorded combinations",
+            [p["recorded"]["rate"] - p["missing"]["rate"] for p in d2], lambda v: v >= 0.20)
+    if d3 := policies.get("D3"):
+        add(3, "D3", "at least 80 % over all combinations", [p["all"]["rate"] for p in d3], lambda v: v >= 0.80)
+    return rows
+
+
+# ---- Output ------------------------------------------------------------------------
+
+
+def _cells(ax, values: np.ndarray, texts, colors, text_colors, recorded: np.ndarray) -> None:
+    for c in range(3):
+        for s in range(3):
+            ax.add_patch(Rectangle((s, 2 - c), 1, 1, facecolor=colors(values[c, s], c, s), edgecolor="white", lw=2))
+            ax.text(s + 0.5, 2.5 - c, texts(c, s), ha="center", va="center", fontsize=8, color=text_colors(values[c, s]))
+            if recorded[c, s]:
+                ax.add_patch(Rectangle((s + 0.04, 2.04 - c), 0.92, 0.92, fill=False, edgecolor="black", lw=1.3))
+    ax.set(xlim=(0, 3), ylim=(0, 3), xticks=[0.5, 1.5, 2.5], yticks=[2.5, 1.5, 0.5], aspect="equal")
+    ax.set_xticklabels(SLOTS)
+    ax.set_yticklabels(COLORS)
+    ax.tick_params(length=0)
+    for side in ax.spines.values():
+        side.set_visible(False)
+
+
+def plot_combinations(datasets: list[str], counts: dict, minimum: int, runs: dict[str, pd.DataFrame], path: Path) -> None:
+    """Top: episodes per combination in the dataset. Bottom: success of all its policies per combination."""
+    from data_verification.figures import BELOW, _count_color
+
+    ramp = matplotlib.colormaps["Blues"]
+    fig, axes = plt.subplots(2, len(datasets), figsize=(2.05 * len(datasets) + 0.6, 4.3), squeeze=False)
+    top = max(int(counts[d].max()) for d in datasets)
+    for column, d in enumerate(datasets):
+        recorded = counts[d] >= minimum
+        wins, n = success_table(runs[d])
+        rate = wins / np.maximum(n, 1)
+        _cells(axes[0][column], counts[d], lambda c, s: str(counts[d][c, s]), lambda v, c, s: BELOW if v < minimum else _count_color(int(v), minimum, top),
+               lambda v: "white" if v > (minimum + top) / 2 else "black", recorded)
+        _cells(axes[1][column], rate, lambda c, s: f"{100 * rate[c, s]:.0f} %", lambda v, c, s: ramp(0.06 + 0.84 * v), lambda v: "white" if v > 0.55 else "black", recorded)
+        axes[0][column].set_title(d, fontsize=10)
+    axes[0][0].set_ylabel("Episodes in the dataset\ncolor of the cube", fontsize=8)
+    axes[1][0].set_ylabel("Success of the policies\ncolor of the cube", fontsize=8)
+    for ax in axes[1]:
+        ax.set_xlabel("slot of its platform", fontsize=8)
+    for ax in axes.flat:
+        ax.tick_params(labelsize=8)
+    fig.tight_layout(pad=0.6)
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
+def plot_endings(datasets: list[str], results: dict, path: Path) -> None:
+    """How the episodes ended, separately for recorded and missing combinations of every dataset."""
+    bars = [(f"{d}, {part}", results[d]["together"][part]) for d in datasets for part in ("recorded", "missing") if results[d]["together"][part]["runs"]]
+    fig, ax = plt.subplots(figsize=(6.6, 0.34 * len(bars) + 0.95))
+    for y, (_, entry) in enumerate(bars):
+        left = 0.0
+        for mode, color in zip(MODES, MODE_COLORS):
+            width = 100 * entry["modes"][mode] / entry["runs"]
+            ax.barh(y, width, left=left, height=0.68, color=color, edgecolor="white", lw=1.0)
+            if width >= 6:
+                ax.text(left + width / 2, y, f"{width:.0f}", ha="center", va="center", fontsize=7.5, color="black" if mode in ("own platform", "not grasped") else "white")
+            left += width
+    ax.set(xlim=(0, 100), ylim=(len(bars) - 0.5, -0.5), xlabel="episodes (%)")
+    ax.set_yticks(range(len(bars)), [f"{name} ({entry['runs']} episodes)" for name, entry in bars])
+    ax.tick_params(labelsize=8, length=0)
+    ax.xaxis.label.set_size(8)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    handles = [Rectangle((0, 0), 1, 1, color=color) for color in MODE_COLORS]
+    ax.legend(handles, MODES, ncols=len(MODES), loc="lower center", bbox_to_anchor=(0.36, 1.0), frameon=False, fontsize=7.5, handlelength=1, columnspacing=1.0)
+    fig.tight_layout(pad=0.5)
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
+def _pct(entry: dict) -> str:
+    return "-" if not entry["runs"] else f"{entry['successes']}/{entry['runs']} = {100 * entry['rate']:.1f} % [{100 * entry['low']:.0f}, {100 * entry['high']:.0f}]"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--store", nargs=2, action="append", required=True, metavar=("DATASET", "STORE"))
+    ap.add_argument("--policy", nargs=2, action="append", required=True, metavar=("DATASET", "ROLLOUT_FOLDER"))
+    ap.add_argument("--out", type=Path, default=Path("cube_sorting"))
+    args = ap.parse_args(argv)
+    stores = dict(args.store)
+    if unknown := sorted({d for d, _ in args.policy} - set(stores)):
+        ap.error(f"--policy without a --store: {', '.join(unknown)}")
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    results, counts, runs, minimum = {}, {}, {}, 0
+    datasets = [d for d in stores if any(d == p for p, _ in args.policy)]
+    for d in datasets:
+        counts[d], minimum = recorded_combinations(Path(stores[d]))
+        recorded = counts[d] >= minimum
+        policies = {Path(folder).name: load_policy(Path(folder)) for name, folder in args.policy if name == d}
+        starts = [list(zip(p.index, p["color"], p["slot"])) for p in policies.values()]
+        if any(s != starts[0] for s in starts):
+            raise SystemExit(f"error: the policies of {d} were not evaluated on the same episodes")
+        runs[d] = pd.concat(policies.values())
+        wins, n = success_table(runs[d])
+        results[d] = {
+            "episodes_per_combination": counts[d].tolist(), "minimum": minimum,
+            "policies": {name: describe(p, recorded) for name, p in policies.items()}, "together": describe(runs[d], recorded),
+            "successes_per_combination": wins.tolist(), "runs_per_combination": n.tolist(),
+        }
+
+    for d in datasets:
+        r = results[d]
+        print(f"\n{d}: {int((counts[d] >= minimum).sum())} of 9 combinations recorded (>= {minimum} episodes)")
+        for name, p in [*r["policies"].items(), ("together", r["together"])]:
+            print(f"  {name:16s} all {_pct(p['all'])} | recorded {_pct(p['recorded'])} | missing {_pct(p['missing'])}")
+        for part in ("recorded", "missing"):
+            modes = r["together"][part]["modes"]
+            print(f"  ended, {part:8s}: " + ", ".join(f"{m} {modes[m]}" for m in MODES))
+        wrong = r["together"]["missing"]
+        if wrong["modes"]["wrong platform"]:
+            print(f"  missing combinations, wrong platform: {wrong['wrong_platform_in_a_recorded_slot_of_the_color']} of {wrong['modes']['wrong platform']} "
+                  "in a slot that the dataset has for this color")
+
+    checks = expectations({d: list(results[d]["policies"].values()) for d in datasets})
+    print("\nExpectations (every policy)")
+    for row in checks:
+        print(f"  {row['number']}. {row['dataset']}: {row['text']}: {', '.join(f'{v:g}' for v in row['values'])} -> {'met' if row['met'] else 'NOT met'}")
+    rates = {d: [p["all"]["successes"] for p in results[d]["policies"].values()] for d in datasets}
+    ranking = [
+        {"better": a, "than": b, "successes": [rates[a], rates[b]], "holds": better(rates[a], rates[b]), "by_chance": chance(len(rates[a]), len(rates[b]))}
+        for a, b in itertools.permutations(datasets, 2)
+    ]
+    print("Rule (each policy of one dataset beats each of the other)")
+    for row in ranking:
+        if row["holds"]:
+            print(f"  {row['better']} is better than {row['than']} ({row['successes'][0]} vs {row['successes'][1]}; by chance 1 in {1 / row['by_chance']:.0f})")
+    if not any(row["holds"] for row in ranking):
+        print("  no dataset is better than another")
+
+    (args.out / "summary.json").write_text(json.dumps({"datasets": results, "expectations": checks, "rule": ranking}, indent=1))
+    plot_combinations(datasets, counts, minimum, runs, args.out / "combinations.png")
+    plot_endings(datasets, results, args.out / "endings.png")
+    print(f"\nWrote {args.out}/summary.json, combinations.png and endings.png")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

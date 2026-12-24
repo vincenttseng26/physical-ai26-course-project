@@ -6,7 +6,8 @@ By default the four moments are found from the trace of the episode:
   grasp      blue cup first 1 cm off the table
   transport  lifted cup first at half of its starting distance to the pink cup
   place      last recorded frame
-A moment that never happens (failed episode) is reported and skipped. --steps picks control steps by hand.
+A moment that never happens (failed episode) is reported and skipped. --steps picks control steps by hand; it is needed for
+other tasks than Cup Stacking.
 
 Usage:
   python -I rollout_frames.py outputs/rollout_record/act_it1 12 --out out/ [--camera front|wrist|both]
@@ -83,10 +84,12 @@ def main(argv: list[str] | None = None) -> int:
     video = args.traces / f"{stem}.mp4"
     with np.load(args.traces / f"{stem}.npz") as data:
         trace = {k: data[k] for k in data.files}
+    if not args.steps and "blue_cup" not in trace:
+        ap.error("the named moments are those of Cup Stacking; give --steps")
     wanted = {f"step{s:04d}": s for s in args.steps} if args.steps else moments(trace)
     size, frames = video_info(video)
     args.out.mkdir(parents=True, exist_ok=True)
-    n_steps = len(trace["blue_cup"])
+    n_steps = len(trace["hand"])
     outcome = "success" if trace["terminated"] else "time-out" if trace["truncated"] else "aborted"
     print(f"{stem}: {n_steps} steps, {frames} frames, {outcome}")
     for name, step in wanted.items():

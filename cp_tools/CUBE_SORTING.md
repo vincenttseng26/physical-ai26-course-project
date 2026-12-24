@@ -95,6 +95,47 @@ one that applies counts. A further run is reported as a follow-up.
 D1, D2 and D3 are steps of increasing coverage at constant size: each fills combinations that the check reports as missing in the
 one before. They were planned together, not one after the other.
 
+## Results
+
+### Recordings and verification (2026-12-24 and 25)
+
+All 540 attempts ended with the cube on the platform of its color, so every dataset has 180 episodes. The audit passes for all three:
+
+| | D1 | D2 | D3 |
+|---|---|---|---|
+| Episodes, frames | 180, 109,190 | 180, 108,327 | 180, 109,115 |
+| Episodes per combination | 3 x 60 | 6 x 30 | 9 x 20 |
+| Wrong platform, standstill | 0, 0 | 0, 0 | 0, 0 |
+| Arrangements of the platforms | 4 of 6 | 5 of 6 | 6 of 6 |
+| Smallest number of episodes with a platform in one slot | 33 | 30 | 52 |
+
+Up to the grasp, the joint positions and actions of attempt *i* are identical in the three datasets, so they differ only in what they were
+planned to differ in.
+
+| Spec | D1 | D2 | D3 |
+|---|---|---|---|
+| Object Poses | met | met | met |
+| Image Augmentations | met | met | met |
+| Object Properties (platforms) | met | met | met |
+| **Goal Assignment** | **not met: 3/9 combinations** | **not met: 6/9** | met: 9/9 |
+| Relative Position (addition) | not met: 9 of 12 cells | not met: 11 of 12 | met |
+
+**Expectation 4 is met:** the three provided axes accept all three datasets, and Goal Assignment rejects D1 and D2. It names every missing
+combination, for D2:
+
+```
+VIOLATION 'cube' with goal 'blue_platform' in region 'middle': 0 episode(s); needs at least 15
+VIOLATION 'cube' with goal 'green_platform' in region 'left': 0 episode(s); needs at least 15
+VIOLATION 'cube' with goal 'red_platform' in region 'right': 0 episode(s); needs at least 15
+```
+
+`Object Poses` and `Image Augmentations` also print warnings, for 37 and 17 episodes that start outside the area of the evaluation. This is
+intended, because the recording goes a little beyond it. These episodes do not count toward the coverage.
+
+### Policies
+
+The trainings and evaluations are running. All nine policies are reported here when they are finished.
+
 ## What was added
 
 | Path | Purpose |

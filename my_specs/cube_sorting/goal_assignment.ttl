@@ -9,7 +9,9 @@
 # - colorTolerance: any two platforms differ by at least 0.74 in one channel.
 # - maxFinalDistance: the success criterion of the task (4 cm).
 # - minEpisodesPerCombination: with all 9 combinations each has 20 of the 180
-#   episodes; 15 leaves room for failed attempts, which are not recorded.
+#   episodes; 15 leaves room for five failed attempts, which are not recorded.
+#   The audit accepts six in all. If all six hit one combination, this check
+#   rejects the dataset, and we report that.
 # - regions: the slots (x = 8.83, 9.00, 9.17; y = 6.60) with 3 cm to each side.
 #   A platform is moved by up to 1.2 cm.
 #

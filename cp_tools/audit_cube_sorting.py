@@ -2,7 +2,8 @@
 
     uv run python cp_tools/audit_cube_sorting.py datasets/<HF_USER>/cubesort_d1 --combinations 3 --episodes 180
 
-Exits with 1 when an episode is rejected, a combination is missing or added, or episodes are missing.
+Exits with 1 when an episode ends at the wrong place or its cube changes color, when a combination is missing or added, or when
+more than --missing episodes are unsaved or contain a standstill (one limit for both together).
 """
 import argparse
 import glob
@@ -33,6 +34,11 @@ def longest_stop(states: np.ndarray, still: float = 2e-4) -> int:
     return longest
 
 
+def accepted(total: int, wrong: int, standing: int, episodes: int, missing: int) -> bool:
+    """No wrong episode, and at most ``missing`` episodes that are unsaved or stand still."""
+    return not wrong and total <= episodes and episodes - (total - standing) <= missing
+
+
 def audit_episode(frames: pd.DataFrame, max_stop: int) -> tuple[tuple[int, int], int, list[str]]:
     first, last = frames.iloc[0], frames.iloc[-1]
     color, slot = combination(first)
@@ -53,25 +59,27 @@ def main() -> int:
     ap.add_argument("dataset")
     ap.add_argument("--combinations", type=int, required=True, help="number of combinations the recording should hold")
     ap.add_argument("--episodes", type=int, required=True)
-    ap.add_argument("--missing", type=int, default=0, help="accept up to this many episodes fewer than --episodes")
+    ap.add_argument("--missing", type=int, default=0, help="accept up to this many episodes that are unsaved or stand still")
     ap.add_argument("--max-stop", type=int, default=45)
     args = ap.parse_args()
 
     data = pd.concat(pd.read_parquet(f) for f in sorted(glob.glob(f"{args.dataset}/data/*/*.parquet")))
-    counts, stops, rejected = Counter(), [], 0
+    counts, stops, wrong, standing = Counter(), [], 0, 0
     for index, frames in data.groupby("episode_index"):
         combo, stop, problems = audit_episode(frames, args.max_stop)
         counts[combo] += 1
         stops.append(stop)
         if problems:
-            rejected += 1
+            only_standing = stop > args.max_stop and len(problems) == 1
+            standing += only_standing
+            wrong += not only_standing
             print(f"episode {index}: {'; '.join(problems)}")
     total = sum(counts.values())
-    print(f"{args.dataset}: {total} episodes, {len(data)} frames, {rejected} rejected, longest stop {max(stops)} frames")
+    print(f"{args.dataset}: {total} episodes, {len(data)} frames, {wrong} wrong, {standing} with a standstill, longest stop {max(stops)} frames")
     print(f"{'cube':8s}" + "".join(f"{s:>8s}" for s in SLOTS))
     for c, name in enumerate(COLORS):
         print(f"{name:8s}" + "".join(f"{counts[c, s]:8d}" for s in range(3)))
-    ok = not rejected and args.episodes - args.missing <= total <= args.episodes
+    ok = accepted(total, wrong, standing, args.episodes, args.missing)
     ok = ok and len(counts) == args.combinations and max(counts.values()) - min(counts.values()) <= args.missing
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1

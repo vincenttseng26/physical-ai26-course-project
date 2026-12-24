@@ -1,0 +1,72 @@
+# Relative Position axis for Cube Sorting, factor: the arrangement of the
+# platforms, checked as offsets between two of them.
+#
+# Added on 2026-12-24, after the expectations in cp_tools/CUBE_SORTING.md were
+# written and before the recordings. It is not part of the fourth expectation;
+# we knew from the plan of the combinations that D1 and D2 do not meet it.
+#
+# Why: when combinations are missing, whole arrangements of the three platforms
+# can be missing too. D1 shows 4 of the 6 arrangements, D2 5, D3 all. This check
+# sees that. It does not say which combinations are missing, and it accepts a
+# dataset that shows every arrangement but not every combination.
+#
+# Values:
+# - offsets: neighbors stand 17 cm apart and move by up to 1.2 cm each, so dx is
+#   close to -0.34, -0.17, 0.17 or 0.34, and dy lies in -0.024..0.024. Five
+#   cells of 17 cm put one of these values into the center of each cell.
+# - minSeparation: two platforms (10 cm wide) never stand closer than that. It
+#   makes the middle cell optional.
+# - minEpisodesPerCell: 15, as for the combinations. 180 random arrangements
+#   give 30 episodes in the outer and 60 in the inner cells.
+#
+# Verify a dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec my_specs/cube_sorting/relative_position.ttl
+#
+# Guide: docs/relative_position.md
+#
+# Units and frame: metres, env-local frame. Offset = object - reference object.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:relative_position_axis a cp:RelativePositionAxis .
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:red_platform_from_green_platform_requirement .
+
+spec:red_platform_from_green_platform_requirement a cp:RelativePositionRequirement ;
+    cp:objectName "red_platform" ;
+    cp:referenceObjectName "green_platform" ;
+    cp:offsetXMin -0.425 ; cp:offsetXMax 0.425 ;
+    cp:offsetYMin -0.03 ; cp:offsetYMax 0.03 ;
+    cp:numBinsOffsetX 5 ; cp:numBinsOffsetY 1 ;
+    cp:minSeparation 0.10 ;
+    cp:minEpisodesPerCell 15 .
+# --- END PAIR ---
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:green_platform_from_blue_platform_requirement .
+
+spec:green_platform_from_blue_platform_requirement a cp:RelativePositionRequirement ;
+    cp:objectName "green_platform" ;
+    cp:referenceObjectName "blue_platform" ;
+    cp:offsetXMin -0.425 ; cp:offsetXMax 0.425 ;
+    cp:offsetYMin -0.03 ; cp:offsetYMax 0.03 ;
+    cp:numBinsOffsetX 5 ; cp:numBinsOffsetY 1 ;
+    cp:minSeparation 0.10 ;
+    cp:minEpisodesPerCell 15 .
+# --- END PAIR ---
+
+# --- BEGIN PAIR ---
+spec:relative_position_axis cp:hasRequirement spec:blue_platform_from_red_platform_requirement .
+
+spec:blue_platform_from_red_platform_requirement a cp:RelativePositionRequirement ;
+    cp:objectName "blue_platform" ;
+    cp:referenceObjectName "red_platform" ;
+    cp:offsetXMin -0.425 ; cp:offsetXMax 0.425 ;
+    cp:offsetYMin -0.03 ; cp:offsetYMax 0.03 ;
+    cp:numBinsOffsetX 5 ; cp:numBinsOffsetY 1 ;
+    cp:minSeparation 0.10 ;
+    cp:minEpisodesPerCell 15 .
+# --- END PAIR ---

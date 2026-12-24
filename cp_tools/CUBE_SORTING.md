@@ -16,7 +16,8 @@ see the gap before training?
 | D2 | 6: every color has two slots, every slot two colors | 180 (30 each) |
 | D3 | 9: all | 180 (20 each) |
 
-The datasets have the same size, so the number of episodes cannot explain a difference.
+The datasets have the same size, so the total number of episodes cannot explain a difference. A recorded combination has 60, 30
+or 20 episodes.
 
 ## Task
 
@@ -27,14 +28,14 @@ The datasets have the same size, so the number of episodes cannot explain a diff
 | Cube | 4.5 cm, start position ±9 cm (x) and ±4.5 cm (y) in recordings, ±8 and ±4 cm in the evaluation |
 | Platforms | 10 cm x 10 cm x 1 cm, 17 cm apart, each moved by up to ±1.2 cm (evaluation ±1.0 cm) |
 | Light | as in Cup Stacking: 2300-8200 and 2900-6600 K (evaluation 2500-8000 and 3000-6500 K) |
-| Cameras | wrist as before; the front camera now looks down from beside the arm, because in the old view the platforms hide each other |
+| Cameras | wrist as before; the front camera now looks down from beside the arm. In the old view the platforms lie behind each other and are only about 8 pixels high, and a cube on one of them hides up to half of the next |
 
 ## Protocol
 
 - Recording: `CubeSortingStateMachine`, the controller of Cup Stacking iteration 4 with new objects (it displaces the hand
   before the grasp and records the correction). Seed 101 for all three, so that attempt *i* has the same cube position, offsets
   of the platforms, light, turn of the gripper and displacements in D1, D2 and D3, and only the combination differs. (Until a
-  review on 2026-12-24, before any recording, this plan had the seeds 101, 102 and 103.)
+  review on 2026-12-24, before any recording for these datasets, this plan had the seeds 101, 102 and 103.)
 - Training: ACT with the settings of the Entry Level (100,000 steps, batch size 8), seeds 1000, 1001 and 1002 for every
   dataset. Only the last checkpoint is evaluated.
 - Evaluation: `eval/cube_sorting_eval.py`, seed 42, 180 episodes, 20 of each combination. Episode i has the same start for
@@ -48,31 +49,71 @@ The datasets have the same size, so the number of episodes cannot explain a diff
 3. D3: at least 80 % over all 9 combinations with every policy.
 4. The three axes provided by the course accept all three datasets; a check of the combinations rejects D1 and D2.
 
-How the fourth one is tested, also fixed before the recordings: with the specs in `my_specs/cube_sorting/`, whose files give
-the reasons for their values. The combinations are checked by the axis [Goal Assignment](../docs/goal_assignment.md), which
+How the fourth one is tested, also fixed before the recordings: with the first four specs in `my_specs/cube_sorting/` (step 2 below), whose files
+give the reasons for their values. The combinations are checked by the axis [Goal Assignment](../docs/goal_assignment.md), which
 this project adds to the verification tools. The provided axis Object Properties is applied to the platforms only. It
 demands that an object has the same color in every episode, so for the cube it would reject all three datasets.
 
 Rule, as in the Entry Level: one dataset is better than another only if each of its three policies succeeds in more
 episodes than each of the other's. If two datasets were equally good, this would happen for a given one in 1 of 20 cases.
 
+## Analysis, added on 2026-12-24 after a review of the plan
+
+These additions were made before the recordings. The expectations and the rule above are unchanged.
+
+- **Every policy.** The tool applies the first expectation like the second and the third: every policy has to meet it.
+- **Planned comparisons.** D2 over D1, D3 over D1, D3 over D2. If all three datasets were equally good, at least one of these would
+  hold in about 1 of 8 cases.
+- **Same episodes.** Over all 180 episodes, a dataset with more combinations has an advantage, because the others are tested on
+  combinations that they never saw. So the rule is also applied to fixed parts of the test, for every two datasets: the
+  combinations that only one of them recorded, and those that both did. In the second part the smaller number of combinations has
+  the advantage of more episodes each (60, 30 or 20).
+- **Right platform.** A low success rate can come from a wrong choice or from a poor grasp. Of the cubes that reach a platform, we
+  therefore report the share on the right one. A policy that only remembers the recorded slots of a color and never looks at the
+  platforms would reach 100 % (D1), 50 % (D2) and 33 % (D3) on the recorded combinations and 0 % on the missing ones; a random platform
+  is right in 33 %. Such a policy would also meet the second expectation, so that one says something about missing combinations
+  only if D2 is clearly above 50 % on its recorded ones.
+- **Arrangements.** Without some combinations, whole arrangements of the three platforms are missing as well: D1 shows 4 of the 6
+  possible ones, D2 5, D3 all. This cannot be avoided: every balanced choice of 3 combinations leaves out two arrangements, and every
+  balanced choice of 6 one. Of the evaluation episodes with a missing combination, 58 (D1) and 31 (D2) have an arrangement that the dataset
+  shows, and 62 and 29 have one that it never shows. Both parts are reported, without an expectation.
+- **Relative Position.** The spec [relative_position.ttl](../my_specs/cube_sorting/relative_position.ttl) checks the arrangements, with the
+  axis that we added for Cup Stacking. It will reject D1 and D2 too, which follows from the plan of the combinations. It does not
+  name the missing combinations, and it is not part of the fourth expectation.
+
+### What follows from the results
+
+Decided beforehand, so that the next step is not chosen to improve a number. A further run is reported as a follow-up.
+
+| Result | Next step |
+|---|---|
+| As expected: D3 at 80 % or more, D2 fails on its missing combinations | Record what the verification asks for: 48 attempts, 16 of each missing combination (`HCIS-CubeSortingD2Missing-SingleArm-v0`, seed 104), and merge them with D2. Verify, train three times, evaluate. Does the extended D2 solve the 3 combinations better than D2, by the rule? |
+| D3 below 80 % | The complete dataset is not enough. Record 180 more attempts of all 9 combinations (seed 105), merge them with D3, train three times, evaluate |
+| D1 or D2 also solves its missing combinations | No new data. The gap that the verification reports did not matter for this task, and we report that |
+
 ## What was added
 
 | Path | Purpose |
 |---|---|
-| `packages/simulator/src/simulator/tasks/cube_sorting/` | The task: `cube_sorting_env_cfg.py` (scene, reset, success term, cameras) and `layout.py` (which combinations a reset draws, and the positions). Three gym ids that differ only in the combinations: `HCIS-CubeSortingD1-SingleArm-v0`, `HCIS-CubeSortingD2-SingleArm-v0`, `HCIS-CubeSorting-SingleArm-v0` (D3). |
+| `packages/simulator/src/simulator/tasks/cube_sorting/` | The task: `cube_sorting_env_cfg.py` (scene, reset, success term, cameras) and `layout.py` (which combinations a reset draws, and the positions). Gym ids that differ only in the combinations: `HCIS-CubeSortingD1-SingleArm-v0`, `HCIS-CubeSortingD2-SingleArm-v0`, `HCIS-CubeSorting-SingleArm-v0` (D3), and `HCIS-CubeSortingD2Missing-SingleArm-v0` for a follow-up. |
 | `packages/simulator/src/simulator/datagen/state_machine/cube_sorting.py` | `CubeSortingStateMachine`: which object to grasp and where to put it. The phases are those of the last Cup Stacking controller. |
 | `eval/cube_sorting_eval.py` | The evaluation: all 9 combinations, equally often. |
 | `packages/data_verification/src/data_verification/axes/goal_assignment/` | The verification axis for this task: episodes per combination, and whether every episode ends at its goal. Guide: [Goal Assignment](../docs/goal_assignment.md); templates: `specs/cube_sorting/`. |
 | `my_specs/cube_sorting/*.ttl` | Our requirements for this task, one file per axis, with the reason for every value. |
-| `cp_tools/audit_cube_sorting.py` | Checks the recorded frames of every episode: solved, constant color, no standstill; and the number of combinations. |
-| `cp_tools/analysis/cube_sorting.py` | Success per combination, how the failed episodes ended, and the check of the expectations below. |
+| `cp_tools/audit_cube_sorting.py` | Checks the recorded frames of every episode: cube on the platform of its color, constant color of the cube, no standstill. Also checks that the planned number of combinations is there, about equally often. |
+| `cp_tools/analysis/cube_sorting.py` | Success per combination, how the failed episodes ended, the check of the expectations above, and the additions to the analysis. |
 | `tests/test_cube_sorting.py`, `tests/test_goal_assignment.py`, `cp_tools/analysis/tests/test_cube_sorting_analysis.py` | Tests, without the simulator. |
 
 ## Setup
 
-As for the Entry Level: [cp_tools/README.md, Setup](README.md#setup), with `make install-dev` instead of `make install-gen` (it adds
-pytest), `make install-sim`, and on an RTX 50-series GPU the CUDA 12.8 build of PyTorch. Recording and evaluation need about 6 GB of
+The code is on the branch `cup-stacking`:
+
+```bash
+git clone -b cup-stacking https://github.com/vincenttseng26/physical-ai26-course-project.git
+```
+
+The rest is as for the Entry Level: [cp_tools/README.md, Setup](README.md#setup), with `make install-dev` instead of `make install-gen`
+(it adds pytest), `make install-sim`, and on an RTX 50-series GPU the CUDA 12.8 build of PyTorch. Recording and evaluation need about 6 GB of
 GPU memory, training 5 GB.
 
 Two checks before the long runs:
@@ -113,11 +154,16 @@ for d in "d1 3" "d2 6" "d3 9"; do set -- $d
     uv run python scripts/store.py ingest --dataset "datasets/${HF_USER}/cubesort_$1"
     uv run python scripts/store.py verify --store "stores/cubesort_$1" \
         --spec my_specs/cube_sorting/{object_pose,image_augmentation,object_property,goal_assignment}.ttl
+    uv run python scripts/store.py verify --store "stores/cubesort_$1" --spec my_specs/cube_sorting/relative_position.ttl
 done
 ```
 
-The audit accepts up to 6 unsaved attempts. It must pass for all three datasets. The verification is not a gate here: D1 and D2
-are supposed to fail its last check, and are trained on all the same.
+The audit must pass for all three datasets. It rejects a dataset with a single misplaced cube or a cube that changes its color. It
+accepts up to 6 episodes that were not saved or in which the arm stands still for more than 0.75 s, both together. (Until 2026-12-24,
+before the recordings, one standstill rejected the whole dataset. That was too strict: in iteration 3 of Cup Stacking 13 of 198
+episodes had one. Their number is reported.)
+
+The verification is not a gate here: D1 and D2 are supposed to fail Goal Assignment, and are trained on all the same.
 
 ### 3. Train (general shell)
 
@@ -169,8 +215,9 @@ uv run python cp_tools/analysis/cube_sorting.py --out outputs/analysis/cube_sort
         for s in 1000 1001 1002; do echo --policy D$d outputs/rollout_record/sort_d${d}_s$s; done; done)
 ```
 
-It stops if two policies did not run the same episodes. It prints the success rate per combination, how the other episodes ended,
-whether the rollouts are complete, and for every policy whether the expectations hold.
+It stops if two policies did not run the same episodes. It prints the success rate on recorded and missing combinations, how the other
+episodes ended, whether the rollouts are complete, for every policy whether the expectations hold, and the comparisons of
+[Analysis](#analysis-added-on-2026-12-24-after-a-review-of-the-plan). `summary.json` has the successes of every policy in every combination.
 
 ## Seeds and dataset splits
 
@@ -179,10 +226,11 @@ whether the rollouts are complete, and for every policy whether the expectations
 | Training data | 101 for D1, D2 and D3 | 180 attempts each, the same but for the combination; all saved episodes are used for training, none is held out |
 | Training | 1000, 1001, 1002 for every dataset | – |
 | Test | 42 | 180 simulated episodes, 20 of each combination, the same for all nine policies |
-| Tests of the code before the recordings | 9001, 9101, 9102 | 15 attempts, not used for any result |
+| Tests of the code before the recordings | 9001, 9101, 9102, 9103 | 24 attempts, not used for any result |
 
 There is no validation set, because nothing is selected on one: the settings are those of the Entry Level, and only the last
-checkpoint is evaluated. The test episodes are new start states, not recorded episodes. Those of the missing combinations
+checkpoint is evaluated. A test of the evaluation script ran the first 2 episodes of seed 42 with a policy of Cup Stacking; nothing was
+chosen from it. The test episodes are new start states, not recorded episodes. Those of the missing combinations
 (6 for D1, 3 for D2) test what a dataset does not contain, the others new positions and light.
 
 ## Reproducibility checklist
@@ -190,14 +238,15 @@ checkpoint is evaluated. The test episodes are new start states, not recorded ep
 Three ways to check our results, from fast to complete:
 
 1. **Without a simulator (minutes).** Download the datasets, run step 2, and compare the output with ours.
-2. **One policy (estimate: 3 hours).** Download a checkpoint into `outputs/train/<name>/checkpoints/100000/pretrained_model` and run
-   step 4 for it.
+2. **One policy (estimate: 3 hours).** Download a checkpoint and run step 4 for it.
 3. **Everything (estimate: a day and a half on one RTX 5080).** Steps 1 to 6.
+
+The datasets, the checkpoints, their commit hashes, the download commands and the expected output are added here after the runs.
 
 | Item | Value |
 |---|---|
 | Code | branch `cup-stacking` of [our fork](https://github.com/vincenttseng26/physical-ai26-course-project) |
-| Expectations and rule | written before any recording for these datasets: commits `6e1f31c` and `ea1e4f8`, see `git log -p cp_tools/CUBE_SORTING.md` |
+| Expectations and rule | written before any recording for these datasets: commits `6e1f31c` and `ea1e4f8`; common recording seed since `14970e0`; see `git log -p cp_tools/CUBE_SORTING.md` |
 | Packages | `uv.lock` for the general environment, `make install-sim` for the simulator; Isaac Sim 5.1.0, Isaac Lab 0.54.3 (submodule at `4df6560e`), LeIsaac 0.4.0, LeRobot 0.4.4, PyTorch 2.7.0 (CUDA 12.8), Python 3.11 |
 | Machine | Ubuntu 24.04, NVIDIA driver 580.126, RTX 5080 with 16 GB; 1 training and 1 simulator fit side by side |
 | Disk space | about 16 GB for the datasets, checkpoints and videos |

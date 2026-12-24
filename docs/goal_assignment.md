@@ -20,10 +20,17 @@ Sorting a red cube belongs on the red platform, and the red platform stands in
 another slot in every episode. The robot has to do two things: find the goal by
 its color, and move to wherever it stands.
 
-The other checks look at each object on its own. A dataset can contain cubes of
-every color and every platform in every slot, and pass them all, while red cubes
-are only ever carried to the left. A policy trained on it can learn "red means
-left" and never look at the platforms.
+The three checks of the course look at one object, or the light, at a time, and
+[Relative Position](relative_position.md) at the offset between two objects. None
+of them compares the color of an object with the place of its goal. A dataset can
+contain cubes of every color and every platform in every slot, and pass them all,
+while red cubes are only ever carried to the left. A policy trained on it can
+learn "red means left" and never look at the platforms.
+
+Missing combinations can leave a trace in the other checks, for example when a
+whole arrangement of the platforms never occurs. Relative Position then finds an
+empty cell, but it does not say which combination is missing, and it accepts a
+dataset in which every arrangement occurs and some combinations do not.
 
 The check answers two questions:
 
@@ -102,7 +109,8 @@ uv run python scripts/store.py verify --store stores/<repo_name> \
 
 - **Table**: one row per goal, one column per region, episodes in each
   combination. A row with a combination below the minimum is marked `NOT met`.
-  The line below it says how many episodes end with the object at its goal.
+  The line below it says how many episodes end with the object at its goal, or
+  that the spec has no `cp:maxFinalDistance` and the end is not checked.
 - **Figure** `goal_assignment__<object>_goal.png`: the same table as a picture.
   Pink cells are below the minimum, green ones meet it.
 - **VIOLATION**: one line per combination below the minimum, and one line each
@@ -145,12 +153,14 @@ The common messages are in
 | Error | `Dataset has no 'object_color.<name>' column, which the spec requires (recorded: …)` | The task does not list the object in `object_references` | Add it to the task configuration and record again |
 | Error | `Spec still has TODO values: …`, `… must be a number without quotes`, `… must be at least 1` | Unfilled or wrong values | Correct the spec |
 | Error | `…: regions 'a' and 'b' overlap`, `…: two regions are named 'a'`, `…: needs at least two goalObjectName values` | The regions or goals cannot tell the combinations apart | Correct the spec |
+| Error | `The store has no final position of '<name>', …` | The store was made before this axis existed | Run `ingest` again |
 | Violation | `'<object>' with goal '<goal>' in region '<region>': N episode(s); needs at least M` | Too few episodes with that combination | Record more of them |
 | Violation | `'<object>': N episode(s) do not end with it at its goal (within D m); …` | The object was put on another goal, dropped, or moved again after it was placed | Look at the episodes and remove them; correct the controller |
 | Violation | `'<object>': N episode(s) have no goal object of its color …` | The object has a color that none of its goals has, or the tolerance is too small | Correct the task or the tolerance |
 | Violation | `'<object>': N episode(s) have more than one goal object of its color …` | The tolerance is larger than the difference between two goals | Use a smaller tolerance |
 | Warning | `'<object>': N episode(s) have its goal outside every region; …` | The goal can start outside the regions | Widen the regions |
 | Warning (compare) | `'<object>': N run(s) have a combination of goal and region that the dataset does not cover (F failed)` | Runs in combinations below the minimum | See the hints in the report |
+| Warning (compare) | `'<object>': N run(s) have no combination: …` | The run's goal stands outside every region, or no single goal has the color of the object | Widen the regions or correct the tolerance |
 | Error (compare) | `Finished run N has no color for '<name>', …` | The task does not log the colors | Set `log_object_colors = True` in the task configuration and evaluate again |
 
 ## 6. What the check does not cover

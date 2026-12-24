@@ -2,10 +2,11 @@
 
 In some tasks the color of an object decides which goal object it belongs to,
 and the goal objects stand in different places. A dataset can contain every
-color and every place and still miss combinations of the two. The other axes
-look at each object on its own and cannot see that. This axis counts episodes
-per combination of goal object and place, and checks that the object is at its
-goal in the last frame.
+color and every place and still miss combinations of the two. The three checks
+of the course look at one object, or the light, at a time, and Relative Position
+at the offset between two objects. None of them compares the color of an object
+with the place of its goal. This axis counts episodes per combination of goal
+object and place, and checks that the object is at its goal in the last frame.
 
 Files:
   ontology.ttl        GoalAssignmentAxis, its requirement and regions, final positions, combinations, run placements
@@ -28,7 +29,7 @@ from ...graph import CP, add_final_position, add_object_color
 from ...rollout_log import RolloutLog
 from ...spec_template import number, todo_fields, value_type_errors
 from ...verifier import AxisCheck, AxisComparison, Verifier
-from .coverage import check_goal_assignment, compare_goal_assignment, required_objects
+from .coverage import NO_ENDS, check_goal_assignment, compare_goal_assignment, missing_ends, required_objects
 
 _BOUNDS = [CP.regionXMin, CP.regionXMax, CP.regionYMin, CP.regionYMax]
 
@@ -130,7 +131,7 @@ class GoalAssignmentVerifier(Verifier):
                 f"Dataset has no '{column}.{name}' column, which the spec requires (recorded: {', '.join(sorted(recorded)) or 'none'})"
                 for name in sorted(required_objects(graph, dataset) - recorded)
             ]
-        return errors
+        return errors or [NO_ENDS.format(name) for name in missing_ends(graph, dataset)]
 
     def check(self, graph: Graph, dataset: URIRef) -> AxisCheck:
         return check_goal_assignment(graph, dataset, self.name)

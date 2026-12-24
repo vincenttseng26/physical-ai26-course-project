@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pyarrow as pa
@@ -47,8 +49,7 @@ def scene(color=RED, slot="left", end: str | tuple[float, float] = "goal", a: tu
 ALL = [scene(color, slot) for color in (RED, BLUE) for slot in ("left", "right")]
 
 
-def write_dataset(root: Path, episodes: list[dict], colors: bool = True) -> Path:
-    names = ("cube", "a", "b")
+def write_dataset(root: Path, episodes: list[dict], colors: bool = True, names: tuple[str, ...] = ("cube", "a", "b")) -> Path:
     vector = {"dtype": "float32", "shape": [3]}
     features = {"observation.state": {"dtype": "float32", "shape": [9], "names": None}}
     features |= {f"{OBJECT_POSITION_KEY_PREFIX}{n}": {**vector, "names": OBJECT_POSITION_NAMES} for n in names}
@@ -142,7 +143,23 @@ def test_the_end_is_checked_only_with_a_distance(tmp_path: Path) -> None:
     text = SPEC.replace("cp:maxFinalDistance 0.04 ;", "")
     _, _, report = check(tmp_path, [*ALL, scene(RED, "left", end="wrong"), scene(RED, "left", end=(0.13, 0.62))], text)
     assert report.passed, format_check(report)
-    assert "at its goal" not in format_check(report)
+    assert "at its goal" not in format_check(report) and "the end of the episodes is not checked" in format_check(report)
+
+
+def test_a_store_without_final_positions_is_an_error_and_not_a_violation(tmp_path: Path) -> None:
+    """A store made before this axis existed: no episode may be called wrong because its end is unknown."""
+    store, _, _ = check(tmp_path, ALL)
+    lines = store.dataset_file.read_text()
+    graph = store.load(store.dataset_file)
+    for node in list(graph.subjects(None, CP.FinalPosition)):
+        graph.remove((None, None, node))
+        graph.remove((node, None, None))
+    assert "FinalPosition" in lines and len(graph)
+    graph.serialize(store.dataset_file, format="turtle")
+    (report,) = verify_store(store, [tmp_path / "spec.ttl"]).checks
+    assert not report.violations and report.errors[0].startswith("The store has no final position of 'a'") and len(report.errors) == 3
+    (report,) = compare_store(store, [tmp_path / "spec.ttl"], [write_log(tmp_path / "rollout" / "run.jsonl", [(scene(), "failed")])]).comparisons
+    assert not report.passed and "run ingest again" in report.errors[0]
 
 
 def test_an_object_without_a_goal_of_its_color_is_a_violation(tmp_path: Path) -> None:
@@ -251,7 +268,38 @@ def test_comparison_judges_runs_by_their_combination(tmp_path: Path) -> None:
 def test_a_run_whose_goal_is_in_no_region_is_not_covered(tmp_path: Path) -> None:
     _, _, report = compare(tmp_path, ALL, [(scene(RED, a=(0.5, 0.6)), "failed"), (scene(RED), "succeeded")])
     assert report.axes[0].run_covered == {0: False, 1: True}
-    assert "1 run(s) have no single goal object of the color of 'cube', or it is outside every region" in format_comparison(report)
+    text = format_comparison(report)
+    assert "1 run(s) have no single goal object of the color of 'cube', or it is outside every region" in text
+    (warning,) = report.warnings
+    assert "1 run(s) have no combination" in warning.message and "(1 failed)" in warning.message
+    assert "1 run(s) without a combination; widen the regions" in text
+
+
+def _planned(combinations) -> list[dict]:
+    """The 180 attempts of a recording of Cube Sorting with seed 101, as its task draws them."""
+    path = ROOT / "packages" / "simulator" / "src" / "simulator" / "tasks" / "cube_sorting" / "layout.py"
+    spec = importlib.util.spec_from_file_location("cube_sorting_layout", path)
+    layout = sys.modules.setdefault(spec.name, importlib.util.module_from_spec(spec))
+    spec.loader.exec_module(layout)
+    episodes = []
+    for index in range(180):
+        e = layout.draw_layout(101, index, getattr(layout, combinations), (0.09, 0.045), 0.012)
+        start = {"cube": (9.0 + e.cube_offset[0], 6.42 + e.cube_offset[1])}
+        start |= {f"{c}_platform": (9.0 + 0.17 * (e.slots[i] - 1) + e.platform_offsets[i][0], 6.6 + e.platform_offsets[i][1]) for i, c in enumerate(layout.COLORS)}
+        colors = {"cube": layout.RGB[layout.COLORS[e.color]]} | {f"{c}_platform": layout.RGB[c] for c in layout.COLORS}
+        episodes.append({"colors": colors, "start": start, "end": {**start, "cube": start[f"{layout.COLORS[e.color]}_platform"]}})
+    return episodes
+
+
+@pytest.mark.parametrize(("combinations", "missing", "empty_offsets"), [("D1_COMBINATIONS", 6, 3), ("D2_COMBINATIONS", 3, 1), ("ALL_COMBINATIONS", 0, 0)])
+def test_the_planned_datasets_of_cube_sorting(tmp_path: Path, combinations: str, missing: int, empty_offsets: int) -> None:
+    """What our filled specs say about the start states that the three recordings will have."""
+    names = ("cube", "red_platform", "green_platform", "blue_platform")
+    store, _ = ingest_dataset(write_dataset(tmp_path / "ds", _planned(combinations), names=names), tmp_path / "stores")
+    specs = [ROOT / "my_specs" / "cube_sorting" / f"{name}.ttl" for name in ("object_pose", "goal_assignment", "relative_position")]
+    pose, goals, offsets = verify_store(store, specs).checks
+    assert pose.passed, format_check(pose)
+    assert len(goals.violations) == missing and len(offsets.violations) == empty_offsets, format_check(goals) + format_check(offsets)
 
 
 def test_a_log_without_colors_is_rejected(tmp_path: Path) -> None:

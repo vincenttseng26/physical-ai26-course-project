@@ -28,7 +28,7 @@ from simulator.utils.domain_randomization import (
     randomize_light_conditions,
 )
 
-from .layout import ALL_COMBINATIONS, COLORS, D1_COMBINATIONS, D2_COMBINATIONS, RGB, draw_layout
+from .layout import ALL_COMBINATIONS, COLORS, D1_COMBINATIONS, D2_COMBINATIONS, D2_MISSING, RGB, draw_layout
 
 TABLE_Z = 0.875
 CUBE_SIZE = 0.045
@@ -235,3 +235,8 @@ class CubeSortingD1EnvCfg(CubeSortingEnvCfg):
 @configclass
 class CubeSortingD2EnvCfg(CubeSortingEnvCfg):
     combinations: tuple = D2_COMBINATIONS
+
+
+@configclass
+class CubeSortingD2MissingEnvCfg(CubeSortingEnvCfg):
+    combinations: tuple = D2_MISSING

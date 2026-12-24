@@ -37,6 +37,7 @@ def test_180_episodes_are_exactly_balanced(combinations, each):
 def test_d2_gives_every_color_two_slots_and_every_slot_two_colors():
     assert Counter(c for c, _ in layout.D2_COMBINATIONS) == Counter(s for _, s in layout.D2_COMBINATIONS) == {0: 2, 1: 2, 2: 2}
     assert set(layout.D1_COMBINATIONS) < set(layout.D2_COMBINATIONS)
+    assert set(layout.D2_MISSING) == set(layout.ALL_COMBINATIONS) - set(layout.D2_COMBINATIONS) and len(layout.D2_MISSING) == 3
 
 
 def test_layouts_are_valid_reproducible_and_depend_on_the_seed():
@@ -69,3 +70,12 @@ def test_audit_reads_the_combination_and_accepts_a_solved_episode():
 def test_audit_rejects_unsolved_and_standing_episodes():
     assert "from its platform" in audit.audit_episode(recording(end=(0.17, 0, 0.0275)), 45)[2][0]
     assert "stands still" in audit.audit_episode(recording(still=50), 45)[2][0]
+
+
+def test_audit_counts_standstills_with_the_unsaved_attempts():
+    def accepted(total, wrong=0, standing=0):
+        return audit.accepted(total, wrong, standing, episodes=180, missing=6)
+
+    assert accepted(180) and accepted(174) and accepted(180, standing=6) and accepted(177, standing=3)
+    assert not accepted(173) and not accepted(180, standing=7) and not accepted(177, standing=4)
+    assert not accepted(180, wrong=1) and not accepted(181)

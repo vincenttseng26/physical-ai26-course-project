@@ -1,7 +1,8 @@
 """Evaluation of Cube Sorting: 180 episodes with seed 42 are 20 of each of the 9 combinations of cube color and slot.
 
-The scene, the success check and the episode length are those of the task. All ranges lie inside the recorded ones, so the
-combinations are the only thing that a recording can miss. Episode i is the same for every policy.
+The scene, the success check and the episode length are those of the task. All ranges lie inside the recorded ones. What a
+recording can miss are combinations, and with them whole arrangements of the three platforms. Episode i is the same for every
+policy.
 """
 
 import gymnasium as gym

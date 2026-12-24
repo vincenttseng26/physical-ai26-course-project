@@ -21,6 +21,7 @@ Combination = tuple[int, int]  # (index in COLORS, index in SLOTS)
 ALL_COMBINATIONS: tuple[Combination, ...] = tuple((c, s) for c in range(3) for s in range(3))
 D1_COMBINATIONS: tuple[Combination, ...] = tuple((c, c) for c in range(3))
 D2_COMBINATIONS: tuple[Combination, ...] = tuple((c, (c + k) % 3) for c in range(3) for k in range(2))
+D2_MISSING: tuple[Combination, ...] = tuple(c for c in ALL_COMBINATIONS if c not in D2_COMBINATIONS)
 
 
 def generator(seed: int, factor: str, index: int) -> random.Random:

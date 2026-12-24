@@ -94,6 +94,7 @@ TASK_REGISTRY = {
     "HCIS-CubeSorting-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
     "HCIS-CubeSortingD1-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
     "HCIS-CubeSortingD2-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
+    "HCIS-CubeSortingD2Missing-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
 }

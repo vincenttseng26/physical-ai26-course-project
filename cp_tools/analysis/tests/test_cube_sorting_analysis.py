@@ -11,6 +11,7 @@ import json
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -112,6 +113,12 @@ class TestEnding(unittest.TestCase):
         lost = trace(0, 0, (0, START, 0, True), (50, START, 0.12, False), (90, beside, 0, False))  # slips out of the closed gripper
         self.assertEqual(self.mode(lost), ("dropped", None))
 
+    def test_at_rest_on_a_platform_without_a_release_above_it(self):
+        slipped = trace(0, 0, (0, START, 0, True), (50, START, 0.12, False), (90, (X[1] + 0.04, Y), 0.01, False))  # slips out of the closed gripper
+        self.assertEqual(self.mode(slipped), ("wrong platform", 1))
+        rolled = trace(0, 0, (0, START, 0, True), (50, START, 0.12, False), (90, (8.915, Y), 0.05, True), (100, (X[0], Y), 0.01, True))
+        self.assertEqual(self.mode(rolled), ("own platform", 0))
+
     def test_the_first_release_above_a_platform_decides(self):
         again = trace(0, 0, (0, START, 0, True), (30, START, 0.05, False), (50, START, 0, True), (80, START, 0.12, False),
                       (120, (X[1], Y), 0.01, True), (150, (X[1], Y), 0.12, False), (180, (X[2], Y), 0.01, True))
@@ -137,8 +144,17 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(result["recorded"]["modes"]["not grasped"], 1)
         self.assertEqual(result["missing"]["modes"]["wrong platform"], 2)
         self.assertEqual(result["missing"]["wrong_platform_in_a_recorded_slot_of_the_color"], 1)  # red in the left slot
+        self.assertEqual(result["recorded"]["right_platform"], {"right": 2, "reached": 2})
+        self.assertEqual(result["missing"]["right_platform"], {"right": 1, "reached": 3})
+        self.assertNotIn("missing, arrangement shown", result)
         wins, n = cs.success_table(runs)
         self.assertEqual((wins.sum(), n.sum(), n[0, 1], wins[1, 0]), (3, 6, 2, 1))
+
+    def test_missing_combinations_by_arrangement(self):
+        with tempfile.TemporaryDirectory() as tmp:  # red right stands in the arrangement (2, 0, 1), red middle and green left in (1, 0, 2)
+            runs, _ = cs.load_policy(write_rollout(Path(tmp) / "run", [(0, 0, 0), (0, 2, 2), (0, 1, 0), (1, 0, 1)]))
+        result = cs.describe(runs, DIAGONAL, Counter({(0, 1, 2): 60, (2, 0, 1): 3}))
+        self.assertEqual([(result[f"missing, arrangement {k}"]["successes"], result[f"missing, arrangement {k}"]["runs"]) for k in ("shown", "never shown")], [(1, 1), (0, 2)])
 
     def test_an_aborted_run_does_not_count(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -167,6 +183,26 @@ class TestExpectations(unittest.TestCase):
         self.assertEqual(self.met(D2=[self.policy(0.9, 0.6), self.policy(0.9, 0.75)]), [False])
         self.assertEqual(self.met(D3=[self.policy(0, 0, everything=0.8)]), [True])
         self.assertEqual(self.met(D3=[self.policy(0, 0, everything=0.79)]), [False])
+
+    def test_exactly_20_points(self):
+        for recorded, missing in ((114 / 120, 45 / 60), (108 / 120, 42 / 60), (120 / 120, 48 / 60)):
+            self.assertEqual(self.met(D2=[self.policy(recorded, missing)]), [True])
+        self.assertEqual(self.met(D2=[self.policy(113 / 120, 45 / 60)]), [False])
+
+    def test_without_looking(self):
+        two = np.array([[1, 1, 0], [0, 1, 1], [1, 0, 1]], bool)
+        self.assertEqual([round(cs.without_looking(r), 3) for r in (DIAGONAL, two, np.ones((3, 3), bool))], [1.0, 0.5, 0.333])
+
+    def test_same_episodes(self):
+        def runs(solved):
+            return pd.DataFrame([{"color": c, "slot": s, "success": (c, s) in solved} for c in range(3) for s in range(3)])
+
+        diagonal, everything = {(c, c) for c in range(3)}, {(c, s) for c in range(3) for s in range(3)}
+        rows = cs.same_episodes({"D1": {f"a{i}": runs(diagonal) for i in range(3)}, "D3": {f"b{i}": runs(everything - {(0, 0)}) for i in range(3)}},
+                                {"D1": DIAGONAL, "D3": np.ones((3, 3), bool)})
+        self.assertEqual([(r["part"], r["combinations"], r["episodes"], r["better"]) for r in rows],
+                         [("recorded in D1 and D3", 3, 3, "D1"), ("recorded in D3, missing in D1", 6, 6, "D3")])
+        self.assertEqual(rows[0]["successes"], {"D1": [3, 3, 3], "D3": [2, 2, 2]})
 
     def test_rule(self):
         self.assertTrue(cs.better([60, 70, 80], [59, 10, 20]))
@@ -213,6 +249,14 @@ class TestMain(unittest.TestCase):
             self.assertEqual([r["met"] for r in result["expectations"]], [True] * 4)
             self.assertEqual([(r["better"], r["than"]) for r in result["rule"] if r["holds"]], [("D3", "D1")])
             self.assertIn("D3 is better than D1 ([9, 9, 9] vs [3, 3, 3]; by chance 1 in 20)", text)
+            self.assertIn("together         all 9/27 = 33.3 % (33 to 33) | recorded 9/9 = 100.0 % (100 to 100) | missing 0/18", text)
+            self.assertIn("18 of 18 in the one slot that the dataset has for this color (by chance 1 in 2)", text)
+            self.assertIn("recorded 3/3, 3/3, 3/3 (without a look at the platforms 100 %); missing 0/6, 0/6, 0/6 (0 %; a random platform 33 %)", text)
+            self.assertIn("recorded 9/9, 9/9, 9/9 (without a look at the platforms 33 %)", text)
+            self.assertIn("6 combination(s) recorded in D3, missing in D1, 6 episodes: D1 [0, 0, 0] vs D3 [6, 6, 6] -> D3", text)
+            self.assertIn("3 combination(s) recorded in D1 and D3, 3 episodes: D1 [3, 3, 3] vs D3 [3, 3, 3] -> neither", text)
+            self.assertEqual(d1["episodes_per_arrangement"], {"0 1 2": 45, "0 2 1": 0, "1 0 2": 0, "1 2 0": 0, "2 0 1": 0, "2 1 0": 0})
+            self.assertEqual(d1["policies"]["d1_0"]["successes_per_combination"], [[1, 0, 0], [0, 1, 0], [0, 0, 1]])
             self.assertIn("Protocol: NOT complete", text)
             self.assertEqual(result["protocol_gaps"][0], "D2 has 0 of 3 policies")
             self.assertEqual(result["protocol_gaps"][1], "d1_0 has 9 of 180 finished episodes, 1 to 1 per combination")

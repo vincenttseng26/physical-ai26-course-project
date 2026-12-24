@@ -151,6 +151,17 @@ def episode_scenes(graph: Graph, dataset: URIRef) -> dict[int, Scene]:
     return dict(sorted(scenes.items()))
 
 
+def missing_ends(graph: Graph, dataset: URIRef) -> list[str]:
+    """Objects whose end the spec checks, but whose final positions the store does not have at all: a store from before this axis."""
+    scenes = episode_scenes(graph, dataset).values()
+    names = {name for r in requirements(graph, dataset) if r.max_final_distance is not None for name in (r.object_name, *r.goals)}
+    colored = {name for s in scenes for name in s.colors}
+    return sorted(names - {name for s in scenes for name in s.end}) if names <= colored else []
+
+
+NO_ENDS = "The store has no final position of '{}', which cp:maxFinalDistance needs; run ingest again"
+
+
 # ---- Dataset check -----------------------------------------------------------
 
 
@@ -182,9 +193,9 @@ class GoalCoverage:
         return f"{self.combinations_covered}/{len(self.episodes)} combinations covered (>= {self.req.min_episodes} episodes each)"
 
     @property
-    def end_note(self) -> str | None:
+    def end_note(self) -> str:
         if self.req.max_final_distance is None:
-            return None
+            return "the end of the episodes is not checked (no cp:maxFinalDistance)"
         checked = sum(map(len, self.episodes.values())) + len(self.wrong_end) + len(self.outside)
         return f"{checked - len(self.wrong_end)}/{checked} episodes end with '{self.req.object_name}' at its goal (within {_g(self.req.max_final_distance)} m)"
 
@@ -219,9 +230,7 @@ class GoalAssignmentCheck(AxisCheck):
             for goal in t.req.goals:
                 met = all(t.covered((goal, name)) for name in names)
                 lines.append(f"  {goal:<20}" + "".join(f"{t.count((goal, name)):>10}" for name in names) + ("" if met else "  NOT met"))
-            if t.end_note:
-                lines.append(f"  {t.end_note}")
-            lines.append("")
+            lines += [f"  {t.end_note}", ""]
         return lines
 
     def tables(self) -> list[ReportTable]:
@@ -232,7 +241,7 @@ class GoalAssignmentCheck(AxisCheck):
                 [goal, *(str(t.count((goal, name))) for name in names), "met" if all(t.covered((goal, name)) for name in names) else "NOT met"]
                 for goal in t.req.goals
             ]
-            notes = [t.summary] + ([t.end_note] if t.end_note else [])
+            notes = [t.summary, t.end_note]
             tables.append(ReportTable(f"Goal Assignment: episodes per goal and region of '{t.req.object_name}'", ["Goal", *names, "Status"], rows, notes))
         return tables
 
@@ -240,6 +249,8 @@ class GoalAssignmentCheck(AxisCheck):
 def check_goal_assignment(graph: Graph, dataset: URIRef, axis: str) -> GoalAssignmentCheck:
     """Episodes per combination; Violations for combinations below the minimum, episodes without a goal and episodes that end elsewhere."""
     result = GoalAssignmentCheck(axis)
+    if missing_ends(graph, dataset):
+        return result  # an error of the store, reported by dataset_errors; every episode would seem to end at the wrong place
     scenes = episode_scenes(graph, dataset)
     for req in requirements(graph, dataset):
         table = goal_coverage(req, scenes)
@@ -360,7 +371,9 @@ class GoalAssignmentComparison(AxisComparison):
                     f"  {o.req.object_name}: record more episodes with goal {goal} in region {region} "
                     f"(has {g.episodes}, needs {o.req.min_episodes}; {g.runs} run(s), {g.runs - g.successes} failed)"
                 )
-        return (["Goal assignment: which combinations to record:", *lines, ""]) if lines else []
+            if o.other.runs:
+                lines.append(f"  {o.req.object_name}: {o.other.runs} run(s) without a combination; widen the regions or correct the color tolerance in the spec")
+        return (["Goal assignment: what to record or correct:", *lines, ""]) if lines else []
 
 
 def compare_goal_assignment(graph: Graph, rollout: URIRef, dataset: URIRef, comparison: URIRef, axis: str) -> GoalAssignmentComparison:
@@ -368,6 +381,9 @@ def compare_goal_assignment(graph: Graph, rollout: URIRef, dataset: URIRef, comp
     reqs = requirements(graph, dataset)
     if not reqs:
         result.errors.append("The spec has no valid goal assignment requirement; nothing to compare")
+        return result
+    if missing := missing_ends(graph, dataset):
+        result.errors += [NO_ENDS.format(name) for name in missing]
         return result
     episodes = episode_scenes(graph, dataset)
     runs: dict[int, tuple[URIRef, bool, Scene]] = {}
@@ -397,18 +413,15 @@ def compare_goal_assignment(graph: Graph, rollout: URIRef, dataset: URIRef, comp
             if combination is not None:
                 result.derived.add((placement, CP.inGoalCombination, req.combination_iri(combination)))
         result.objects.append(judged)
-        not_covered = judged.runs - judged.runs_covered
-        if not_covered:
-            nodes = [f"{req.object_name}/{goal}/{region}" for (goal, region), g in judged.groups.items() if g.runs and not g.covered]
-            result.findings.append(
-                Finding(
-                    "Warning",
-                    f"'{req.object_name}': {not_covered} run(s) have a combination of goal and region that the dataset does not cover "
-                    f"({not_covered - judged.successes_not_covered} failed)",
-                    nodes + (["other"] if judged.other.runs else []),
-                    axis,
-                )
-            )
+        uncovered = {c: g for c, g in judged.groups.items() if g.runs and not g.covered}
+        for groups, nodes, text in (
+            (uncovered.values(), [f"{req.object_name}/{goal}/{region}" for goal, region in uncovered],
+             "have a combination of goal and region that the dataset does not cover"),
+            ([judged.other], ["other"], "have no combination: no single goal object of its color, or a goal outside every region"),
+        ):
+            if number := sum(g.runs for g in groups):
+                failed = number - sum(g.successes for g in groups)
+                result.findings.append(Finding("Warning", f"'{req.object_name}': {number} run(s) {text} ({failed} failed)", nodes, axis))
     return result
 
 

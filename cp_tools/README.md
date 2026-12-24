@@ -471,9 +471,9 @@ python $A/rollout_frames.py outputs/rollout_record/act_it1 <episode> --out outpu
 
 Seen at commit `60e3e6e`; we did not change the affected files.
 
-- `make test` reports 135 passed and 1 failed in the original repository, and 201 passed and 1 failed
-  with our additions. The failing test is the same one: `test_rollout_writes_log_after_each_reset`
-  looks for a source line that `scripts/rollout.py` no longer contains.
+- `make test` has one failing test, in the original repository (135 passed) and with our additions:
+  `test_rollout_writes_log_after_each_reset` looks for a source line that `scripts/rollout.py` no
+  longer contains.
 - `scripts/store.py ... --json` stops with a `TypeError` when a spec contains decimal values such as
   `8.80`. The text report and the stored findings are not affected, so `qc_dataset.sh` omits the flag.
 - `lerobot-edit-dataset --root` reads and writes different folders when merging. Set

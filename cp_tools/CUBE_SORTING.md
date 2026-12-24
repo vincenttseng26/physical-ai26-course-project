@@ -287,7 +287,24 @@ Three ways to check our results, from fast to complete:
 2. **One policy (estimate: 3 hours).** Download a checkpoint and run step 4 for it.
 3. **Everything (estimate: a day and a half on one RTX 5080).** Steps 1 to 6.
 
-The datasets, the checkpoints, their commit hashes, the download commands and the expected output are added here after the runs.
+| | Hugging Face | Commit |
+|---|---|---|
+| D1 | [cubesort_d1](https://huggingface.co/datasets/vincenttseng26/cubesort_d1) | `d769bfcae439a8ff09a6f5028f8d3920ffe4af61` |
+| D2 | [cubesort_d2](https://huggingface.co/datasets/vincenttseng26/cubesort_d2) | `e10868c6d059babc1a100e4d473fb9d1c4f231cd` |
+| D3 | [cubesort_d3](https://huggingface.co/datasets/vincenttseng26/cubesort_d3) | `df9c80fcaa733fd60c3f034374a9e2a798c07fe2` |
+
+The files are those that we used, byte for byte. For the first way, with `HF_USER=vincenttseng26`:
+
+```bash
+download() { uv run hf download "vincenttseng26/cubesort_$1" --repo-type dataset --revision "$2" --local-dir "datasets/vincenttseng26/cubesort_$1"; }
+download d1 d769bfcae439a8ff09a6f5028f8d3920ffe4af61
+download d2 e10868c6d059babc1a100e4d473fb9d1c4f231cd
+download d3 df9c80fcaa733fd60c3f034374a9e2a798c07fe2
+```
+
+Then step 2. The numbers have to be those of [Recordings and verification](#recordings-and-verification-2026-12-24-and-25): `PASS` from the
+audit for all three, and `RESULT: coverage spec NOT met` for Goal Assignment and Relative Position of D1 and D2 only. The checkpoint
+follows after the evaluations.
 
 | Item | Value |
 |---|---|

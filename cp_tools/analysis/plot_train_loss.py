@@ -13,6 +13,8 @@ dump at the top of the log ('log_freq': 200) or given with --log-freq; if
 neither is available, the rounded value is used as is.  `loss` and the other
 meters are averages over the log_freq steps since the previous line.
 
+Runs with the same label are trainings on the same data: same color, the second one dashed, the third one dotted.
+
 Usage:
   python -I plot_train_loss.py run1.log run2.log --labels "iter 1" "iter 2" --out loss.png [--smooth 5] [--logy]
 """
@@ -31,6 +33,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
 # The first three are distinguishable in every pair, also with a colour vision deficiency.
+AGAIN_STYLES = ["-", "--", ":", "-."]
 RUN_COLORS = ["#257de0", "#f47230", "#00b894", "#6a4ce2", "#ec4647", "#191919"]
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 FIELD = re.compile(r"(?<![\w.])([A-Za-z_]+):(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)([KMBTQ]?)(?![\w.])")
@@ -105,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--smooth", type=int, default=1, help="rolling-mean window in log lines (1 = raw)")
     ap.add_argument("--logy", action="store_true", help="log-scale loss axis")
     ap.add_argument("--title", default="Training loss")
+    ap.add_argument("--size", type=float, nargs=2, default=(6.0, 3.6), metavar=("WIDTH", "HEIGHT"), help="inches")
     args = ap.parse_args(argv)
 
     labels = args.labels or [p.stem for p in args.logs]
@@ -112,18 +116,22 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--labels needs one label per log")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    fig, ax = plt.subplots(figsize=(6.0, 3.6))
-    ax.set_prop_cycle(color=RUN_COLORS)
-    summary = []
+    small = min(args.size) < 3
+    plt.rcParams["font.size"] = 8 if small else 10
+    fig, ax = plt.subplots(figsize=args.size)
+    names = list(dict.fromkeys(labels))
+    summary, seen = [], {}
     for path, label in zip(args.logs, labels):
         df, freq = parse_log(path, args.log_freq)
         if df.empty:
             print(f"warning: {path}: no 'step: ... loss:' lines found", file=sys.stderr)
             continue
         loss = df["loss"].rolling(args.smooth, min_periods=1).mean() if args.smooth > 1 else df["loss"]
-        (line,) = ax.plot(df["step"], loss, lw=1.4, label=label)
+        nth = seen[label] = seen.get(label, 0) + 1
+        color = RUN_COLORS[names.index(label) % len(RUN_COLORS)]
+        ax.plot(df["step"], loss, lw=1.4 if nth == 1 else 1.1, color=color, ls=AGAIN_STYLES[(nth - 1) % len(AGAIN_STYLES)], label=label if nth == 1 else None)
         if args.smooth > 1:
-            ax.plot(df["step"], df["loss"], lw=0.6, alpha=0.25, color=line.get_color())
+            ax.plot(df["step"], df["loss"], lw=0.6, alpha=0.25, color=color)
         tail = df["loss"].tail(max(1, len(df) // 10))
         summary.append({
             "label": label, "log": str(path), "log_freq": freq, "lines": len(df),
@@ -131,13 +139,13 @@ def main(argv: list[str] | None = None) -> int:
             "first_loss": float(df["loss"].iloc[0]), "final_loss": float(df["loss"].iloc[-1]),
             "min_loss": float(df["loss"].min()), "mean_loss_last_10pct": float(tail.mean()),
         })
-        df.to_csv(args.out.with_name(f"{args.out.stem}_{re.sub(r'[^A-Za-z0-9_.-]+', '_', label)}.csv"),
-                  index=False)
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", label) + (f"_{nth}" if nth > 1 else "")
+        df.to_csv(args.out.with_name(f"{args.out.stem}_{name}.csv"), index=False)
     if not summary:
         print("error: nothing to plot", file=sys.stderr)
         return 1
     ax.set_xlabel("training step")
-    ax.set_ylabel("loss (mean over log interval)")
+    ax.set_ylabel("loss" if small else "loss (mean over log interval)")
     if args.logy:
         ax.set_yscale("log")
     ax.set_title(args.title, fontsize=10)

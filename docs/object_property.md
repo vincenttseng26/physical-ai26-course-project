@@ -48,7 +48,9 @@ The check answers two questions:
    reference with enough episodes is **seen**; one with fewer is
    **unseen**.
 2. **Unchanged object**: does each object look the same in every episode? It
-   should, since S-PROP changes only the words.
+   should, since S-PROP changes only the words. When a task recolors an object
+   on purpose, leave that object out of this spec and check it with
+   [Goal Assignment](goal_assignment.md).
 
 ## 2. Where the wording is set
 

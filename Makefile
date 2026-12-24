@@ -84,6 +84,7 @@ test:
 		tests/test_rollout_comparison.py \
 		tests/test_image_augmentation_and_object_property.py \
 		tests/test_relative_position.py \
+		tests/test_goal_assignment.py \
 		tests/test_audit_cup_stacking.py \
 		tests/test_drop_episodes.py \
 		tests/test_replay_attempts.py \

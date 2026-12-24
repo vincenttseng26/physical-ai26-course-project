@@ -1,0 +1,67 @@
+# Goal Assignment axis (added by this project) for Cube Sorting: is every
+# platform the goal in every slot, and does every episode end at the goal?
+#
+# Verify a dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec my_specs/cube_sorting/goal_assignment.ttl
+#
+# Values, chosen before the recordings:
+# - colorTolerance: any two platforms differ by at least 0.74 in one channel.
+# - maxFinalDistance: the success criterion of the task (4 cm).
+# - minEpisodesPerCombination: with all 9 combinations each has 20 of the 180
+#   episodes; 15 leaves room for failed attempts, which are not recorded.
+# - regions: the slots (x = 8.83, 9.00, 9.17; y = 6.60) with 3 cm to each side.
+#   A platform is moved by up to 1.2 cm.
+#
+# The goal of an episode is the goal object that has the color of the object. A
+# combination is (goal object, region it starts in). Every combination needs at
+# least minEpisodesPerCombination episodes.
+#
+# Guide: docs/goal_assignment.md
+#
+# Units and frame: metres, env-local frame. Seen from the robot, x grows from
+# left to right.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:goal_assignment_axis a cp:GoalAssignmentAxis .
+
+# --- BEGIN OBJECT ---
+spec:goal_assignment_axis cp:hasRequirement spec:cube_goal_requirement .
+
+spec:cube_goal_requirement a cp:GoalAssignmentRequirement ;
+    # The object whose color decides the goal, and the goal objects. Each name
+    # must match the dataset columns object_position.<name> and object_color.<name>.
+    cp:objectName "cube" ;
+    cp:goalObjectName "red_platform" , "green_platform" , "blue_platform" ;
+    cp:hasGoalRegion spec:left_slot , spec:middle_slot , spec:right_slot ;
+
+    # Two objects have the same color when no channel (0 to 1) differs by more
+    # than this. A number, e.g. 0.05.
+    cp:colorTolerance 0.05 ;
+
+    # Largest distance between the object and its goal in the last frame, in the
+    # table plane. A number, e.g. 0.04. Delete the line to leave the end of the
+    # episodes unchecked.
+    cp:maxFinalDistance 0.04 ;
+
+    # Whole number, e.g. 10.
+    cp:minEpisodesPerCombination 15 .
+
+# The regions a goal object can start in. They must not overlap.
+spec:left_slot a cp:GoalRegion ;
+    cp:name "left" ;
+    cp:regionXMin 8.80 ; cp:regionXMax 8.86 ;
+    cp:regionYMin 6.57 ; cp:regionYMax 6.63 .
+
+spec:middle_slot a cp:GoalRegion ;
+    cp:name "middle" ;
+    cp:regionXMin 8.97 ; cp:regionXMax 9.03 ;
+    cp:regionYMin 6.57 ; cp:regionYMax 6.63 .
+
+spec:right_slot a cp:GoalRegion ;
+    cp:name "right" ;
+    cp:regionXMin 9.14 ; cp:regionXMax 9.20 ;
+    cp:regionYMin 6.57 ; cp:regionYMax 6.63 .
+# --- END OBJECT ---

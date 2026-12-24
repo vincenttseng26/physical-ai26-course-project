@@ -1,0 +1,112 @@
+# Object Poses axis (STAR-Gen VB-POSE) for Cube Sorting: where the cube and the
+# three platforms start.
+#
+# Fill in every "TODO" in a copy of this file, then verify the dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# Each object is checked on its own: this file asks whether every platform
+# stands in every slot often enough, not whether the cube has the color of the
+# platform there. That is the Goal Assignment axis (goal_assignment.ttl).
+#
+# Guide: docs/object_pose.md
+#
+# Units and frame: metres, env-local frame. Seen from the robot, x grows from
+# left to right and y away from the robot.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:object_pose_axis a cp:ObjectPoseAxis .
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:cube_requirement .
+
+spec:cube_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:cube ;
+    cp:hasAreaConfiguration spec:cube_area ;
+    cp:minEpisodesPerCell "TODO" .
+
+spec:cube a cp:TaskObject ;
+    # Must match the dataset column name object_position.cube.
+    cp:name "cube" .
+
+spec:cube_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:cube_grid ;
+    # Where the cube may start.
+    cp:areaXMin "TODO" ; cp:areaXMax "TODO" ;
+    cp:areaYMin "TODO" ; cp:areaYMax "TODO" .
+
+spec:cube_grid a cp:CoverageGrid ;
+    # Number of cells along x (width) and y (height).
+    cp:numCellW "TODO" ; cp:numCellH "TODO" .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:red_platform_requirement .
+
+spec:red_platform_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:red_platform ;
+    cp:hasAreaConfiguration spec:red_platform_area ;
+    cp:minEpisodesPerCell "TODO" .
+
+spec:red_platform a cp:TaskObject ;
+    # Must match the dataset column name object_position.red_platform.
+    cp:name "red_platform" .
+
+spec:red_platform_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:red_platform_grid ;
+    # Around all three slots (x = 8.83, 9.00 and 9.17; y = 6.60).
+    cp:areaXMin "TODO" ; cp:areaXMax "TODO" ;
+    cp:areaYMin "TODO" ; cp:areaYMax "TODO" .
+
+spec:red_platform_grid a cp:CoverageGrid ;
+    # Three cells along x, one per slot.
+    cp:numCellW "TODO" ; cp:numCellH "TODO" .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:green_platform_requirement .
+
+spec:green_platform_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:green_platform ;
+    cp:hasAreaConfiguration spec:green_platform_area ;
+    cp:minEpisodesPerCell "TODO" .
+
+spec:green_platform a cp:TaskObject ;
+    # Must match the dataset column name object_position.green_platform.
+    cp:name "green_platform" .
+
+spec:green_platform_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:green_platform_grid ;
+    # Around all three slots (x = 8.83, 9.00 and 9.17; y = 6.60).
+    cp:areaXMin "TODO" ; cp:areaXMax "TODO" ;
+    cp:areaYMin "TODO" ; cp:areaYMax "TODO" .
+
+spec:green_platform_grid a cp:CoverageGrid ;
+    # Three cells along x, one per slot.
+    cp:numCellW "TODO" ; cp:numCellH "TODO" .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:blue_platform_requirement .
+
+spec:blue_platform_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:blue_platform ;
+    cp:hasAreaConfiguration spec:blue_platform_area ;
+    cp:minEpisodesPerCell "TODO" .
+
+spec:blue_platform a cp:TaskObject ;
+    # Must match the dataset column name object_position.blue_platform.
+    cp:name "blue_platform" .
+
+spec:blue_platform_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:blue_platform_grid ;
+    # Around all three slots (x = 8.83, 9.00 and 9.17; y = 6.60).
+    cp:areaXMin "TODO" ; cp:areaXMax "TODO" ;
+    cp:areaYMin "TODO" ; cp:areaYMax "TODO" .
+
+spec:blue_platform_grid a cp:CoverageGrid ;
+    # Three cells along x, one per slot.
+    cp:numCellW "TODO" ; cp:numCellH "TODO" .
+# --- END OBJECT ---

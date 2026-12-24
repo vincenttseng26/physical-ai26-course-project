@@ -1,0 +1,119 @@
+# Object Poses axis (STAR-Gen VB-POSE) for Cube Sorting: where the cube and the
+# three platforms start.
+#
+# Verify a dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec my_specs/cube_sorting/object_pose.ttl
+#
+# Values, chosen before the recordings (cp_tools/CUBE_SORTING.md):
+# - cube: the start positions of the evaluation, in cells of 4 cm x 4 cm. With
+#   180 random episodes a cell gets 18 on average; in 300 simulated draws the
+#   smallest cell had fewer than 6 in 1 of 300.
+# - platforms: one cell per slot, at least 15 episodes each. The dataset with the
+#   fewest combinations (D1) has about 30 in its smallest cell.
+#
+# Each object is checked on its own: this file asks whether every platform
+# stands in every slot often enough, not whether the cube has the color of the
+# platform there. That is the Goal Assignment axis (goal_assignment.ttl).
+#
+# Guide: docs/object_pose.md
+#
+# Units and frame: metres, env-local frame. Seen from the robot, x grows from
+# left to right and y away from the robot.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:object_pose_axis a cp:ObjectPoseAxis .
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:cube_requirement .
+
+spec:cube_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:cube ;
+    cp:hasAreaConfiguration spec:cube_area ;
+    cp:minEpisodesPerCell 6 .
+
+spec:cube a cp:TaskObject ;
+    # Must match the dataset column name object_position.cube.
+    cp:name "cube" .
+
+spec:cube_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:cube_grid ;
+    # Where the cube may start.
+    cp:areaXMin 8.92 ; cp:areaXMax 9.08 ;
+    cp:areaYMin 6.38 ; cp:areaYMax 6.46 .
+
+spec:cube_grid a cp:CoverageGrid ;
+    # Number of cells along x (width) and y (height).
+    cp:numCellW 4 ; cp:numCellH 2 .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:red_platform_requirement .
+
+spec:red_platform_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:red_platform ;
+    cp:hasAreaConfiguration spec:red_platform_area ;
+    cp:minEpisodesPerCell 15 .
+
+spec:red_platform a cp:TaskObject ;
+    # Must match the dataset column name object_position.red_platform.
+    cp:name "red_platform" .
+
+spec:red_platform_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:red_platform_grid ;
+    # Around all three slots (x = 8.83, 9.00 and 9.17; y = 6.60).
+    cp:areaXMin 8.81 ; cp:areaXMax 9.19 ;
+    cp:areaYMin 6.58 ; cp:areaYMax 6.62 .
+
+spec:red_platform_grid a cp:CoverageGrid ;
+    # Three cells along x, one per slot.
+    cp:numCellW 3 ; cp:numCellH 1 .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:green_platform_requirement .
+
+spec:green_platform_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:green_platform ;
+    cp:hasAreaConfiguration spec:green_platform_area ;
+    cp:minEpisodesPerCell 15 .
+
+spec:green_platform a cp:TaskObject ;
+    # Must match the dataset column name object_position.green_platform.
+    cp:name "green_platform" .
+
+spec:green_platform_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:green_platform_grid ;
+    # Around all three slots (x = 8.83, 9.00 and 9.17; y = 6.60).
+    cp:areaXMin 8.81 ; cp:areaXMax 9.19 ;
+    cp:areaYMin 6.58 ; cp:areaYMax 6.62 .
+
+spec:green_platform_grid a cp:CoverageGrid ;
+    # Three cells along x, one per slot.
+    cp:numCellW 3 ; cp:numCellH 1 .
+# --- END OBJECT ---
+
+# --- BEGIN OBJECT ---
+spec:object_pose_axis cp:hasRequirement spec:blue_platform_requirement .
+
+spec:blue_platform_requirement a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:blue_platform ;
+    cp:hasAreaConfiguration spec:blue_platform_area ;
+    cp:minEpisodesPerCell 15 .
+
+spec:blue_platform a cp:TaskObject ;
+    # Must match the dataset column name object_position.blue_platform.
+    cp:name "blue_platform" .
+
+spec:blue_platform_area a cp:AreaConfiguration ;
+    cp:hasCoverageGrid spec:blue_platform_grid ;
+    # Around all three slots (x = 8.83, 9.00 and 9.17; y = 6.60).
+    cp:areaXMin 8.81 ; cp:areaXMax 9.19 ;
+    cp:areaYMin 6.58 ; cp:areaYMax 6.62 .
+
+spec:blue_platform_grid a cp:CoverageGrid ;
+    # Three cells along x, one per slot.
+    cp:numCellW 3 ; cp:numCellH 1 .
+# --- END OBJECT ---

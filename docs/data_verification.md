@@ -40,6 +40,12 @@ relative to another one. It belongs to the first axis of the table (VB-POSE),
 uses the same `object_position.<obj>` columns, and is described in
 [Relative Position](relative_position.md).
 
+A fifth check, **Goal Assignment** (`cp:GoalAssignmentAxis` /
+`goal_assignment.ttl`), was added for the self-defined task Cube Sorting, in
+which the color of the cube decides where it has to go. It counts the
+combinations of goal and place, and checks that every episode ends at its goal.
+STAR-Gen has no axis for this change. See [Goal Assignment](goal_assignment.md).
+
 Axes are chosen by passing one spec file per axis; an axis without a spec is
 not checked ([section 3](#3-specs)).
 
@@ -117,6 +123,7 @@ specs/<task>/object_pose.ttl           Object Poses           (object_pose.md)
 specs/<task>/image_augmentation.ttl    Image Augmentations    (image_augmentation.md)
 specs/<task>/object_property.ttl       Object Properties      (object_property.md)
 specs/<task>/relative_position.ttl     Relative Position      (relative_position.md)
+specs/cube_sorting/goal_assignment.ttl Goal Assignment        (goal_assignment.md)
 ```
 
 1. Copy the specs of the axes to check, for example into `my_specs/`. Each
@@ -472,6 +479,7 @@ The axis modules:
 | `axes/image_augmentation/` | `image_augmentation` | `cp:ImageAugmentationAxis` (`V-AUG`) | `cp:LightingRequirement` (`lighting`) |
 | `axes/object_property/` | `object_property` | `cp:ObjectPropertyAxis` (`S-PROP`) | `cp:ColorReferenceRequirement` (`referencing objects based on color`) |
 | `axes/relative_position/` | `relative_position` | `cp:RelativePositionAxis` (`VB-POSE`) | `cp:RelativePositionRequirement` (`object poses (position of one object relative to another)`) |
+| `axes/goal_assignment/` | `goal_assignment` | `cp:GoalAssignmentAxis` (no STAR-Gen axis) | `cp:GoalAssignmentRequirement` |
 
 `cp:starGenAxis` and `cp:starGenFactor` are annotations on the classes in each
 `ontology.ttl`; they link the repository's names to the taxonomy.
@@ -505,8 +513,8 @@ them; the axis guides show them.
 
 ```text
 Dataset (name, recordedObject, task, robotType, fps, sourcePath, sourceSha256)
-├┄ hasGeneralizationAxis ▶ GeneralizationAxis     ObjectPoseAxis, ImageAugmentationAxis, ObjectPropertyAxis, RelativePositionAxis
-│      └─ hasRequirement ▶ AxisRequirement         ObjectPositionRequirement, LightingRequirement, ColorReferenceRequirement, RelativePositionRequirement
+├┄ hasGeneralizationAxis ▶ GeneralizationAxis     ObjectPoseAxis, ImageAugmentationAxis, ObjectPropertyAxis, RelativePositionAxis, GoalAssignmentAxis
+│      └─ hasRequirement ▶ AxisRequirement         ObjectPositionRequirement, LightingRequirement, ColorReferenceRequirement, RelativePositionRequirement, GoalAssignmentRequirement
 └─ hasEpisode
     ▶ Episode (index = episode_index, frameCount, taskDescription)
        └─ hasTaskObject ▶ TaskObject (name) ─ hasPosition ▶ Position (positionX, positionY, positionZ)
@@ -557,6 +565,7 @@ graph TD
   RO -->|hasRun| RUN[Run]
   RUN -->|hasTaskObject| TO
   RUN -->|hasLightCondition| LC
+  RUN -->|hasObjectColor| OC
 
   %% written in the spec
   SP[Spec] -->|declaresAxis| AX[GeneralizationAxis]
@@ -568,16 +577,22 @@ graph TD
   AX --- AXI[ImageAugmentationAxis]
   AX --- AXO[ObjectPropertyAxis]
   AX --- AXR[RelativePositionAxis]
+  AX --- AXG[GoalAssignmentAxis]
   RQ --- RQP[ObjectPositionRequirement]
   RQ --- RQI[LightingRequirement]
   RQ --- RQO[ColorReferenceRequirement]
   RQ --- RQR[RelativePositionRequirement]
+  RQ --- RQG[GoalAssignmentRequirement]
   RQP -->|hasTaskObject| TO
   RQP -->|hasAreaConfiguration| AC[AreaConfiguration]
   AC -->|hasCoverageGrid| CG[CoverageGrid]
   CG -.->|hasCell| CE[Cell]
   LCE[LightingCell] -.->|ofRequirement| RQI
   RCE[RelativePositionCell] -.->|ofRequirement| RQR
+  RQG -->|hasGoalRegion| GR[GoalRegion]
+  GC[GoalCombination] -.->|ofRequirement| RQG
+  GC -.->|inGoalRegion| GR
+  GC -.->|combinationEpisode| EP
   RQO -->|hasTaskObject| TO
   RQO -->|hasReference| REF[ObjectReference]
   REF --- NR[NameReference]
@@ -591,7 +606,7 @@ graph TD
   CMP -.->|ofRollout| RO
   CMP -.->|inDistributionRun| RUN
   CMP -.->|hasFinding| FI
-  CMP -.->|hasPlacement| PL[RunPlacement / LightingPlacement / ReferencePlacement / RelativePositionPlacement]
+  CMP -.->|hasPlacement| PL[RunPlacement / LightingPlacement / ReferencePlacement / RelativePositionPlacement / GoalAssignmentPlacement]
   PL -.->|ofRun| RUN
   PL -.->|ofRequirement| RQ
 ```
@@ -632,7 +647,8 @@ General messages. Messages of one axis are in its guide
 ([Object Poses §6](object_pose.md#6-troubleshooting),
 [Image Augmentations](image_augmentation.md),
 [Object Properties](object_property.md),
-[Relative Position §5](relative_position.md#5-messages)).
+[Relative Position §5](relative_position.md#5-messages),
+[Goal Assignment §5](goal_assignment.md#5-messages)).
 
 | Message | Cause | Fix |
 |---|---|---|

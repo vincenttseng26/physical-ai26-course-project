@@ -1,0 +1,156 @@
+# SHACL rules of the Goal Assignment axis (dataset side; extends shapes/dataset.ttl).
+#
+# Severity:
+#   sh:Violation - dataset fails verification (malformed data or spec)
+#
+# The rules about the episodes' content are computed in Python (coverage.py)
+# and reported as findings: which goal an episode has (a comparison of colors),
+# the episodes per combination, and whether the episode ends at its goal.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+
+cp: a owl:Ontology ;
+    sh:declare [ sh:prefix "cp" ; sh:namespace "http://taica.course/cp/ontology#"^^xsd:anyURI ] .
+
+# ---- Dataset: color and position of every object a requirement names ---------
+
+cp:GoalAssignmentDatasetShape a sh:NodeShape ;
+    sh:targetClass cp:Dataset ;
+    sh:sparql [
+        sh:message "Episode {?index} has no color for '{?name}', which a goal assignment requirement names" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?index ?name WHERE {
+                $this cp:hasEpisode ?episode ; cp:hasGeneralizationAxis ?axis .
+                ?episode cp:index ?index .
+                ?axis cp:hasRequirement ?req .
+                ?req a cp:GoalAssignmentRequirement .
+                { ?req cp:objectName ?name } UNION { ?req cp:goalObjectName ?name }
+                FILTER NOT EXISTS {
+                    ?episode cp:hasObjectColor ?color .
+                    ?color cp:name ?name .
+                }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Episode {?index} has no initial position for '{?name}', which a goal assignment requirement names" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?index ?name WHERE {
+                $this cp:hasEpisode ?episode ; cp:hasGeneralizationAxis ?axis .
+                ?episode cp:index ?index .
+                ?axis cp:hasRequirement ?req .
+                ?req a cp:GoalAssignmentRequirement .
+                { ?req cp:objectName ?name } UNION { ?req cp:goalObjectName ?name }
+                FILTER NOT EXISTS {
+                    ?episode cp:hasTaskObject ?obj .
+                    ?obj cp:name ?name ; cp:hasPosition ?p .
+                }
+            }
+        """ ;
+    ] .
+
+cp:FinalPositionShape a sh:NodeShape ;
+    sh:targetClass cp:FinalPosition ;
+    sh:property [ sh:path cp:positionX ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:positionY ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:positionZ ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+# ---- Axis, requirement and regions: well-formed spec --------------------------
+
+cp:GoalAssignmentAxisShape a sh:NodeShape ;
+    sh:targetClass cp:GoalAssignmentAxis ;
+    sh:property [ sh:path cp:hasRequirement ; sh:class cp:GoalAssignmentRequirement ; sh:minCount 1 ] .
+
+cp:GoalAssignmentRequirementShape a sh:NodeShape ;
+    sh:targetClass cp:GoalAssignmentRequirement ;
+    sh:property [ sh:path cp:objectName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [
+        sh:path cp:goalObjectName ; sh:datatype xsd:string ; sh:minCount 2 ;
+        sh:message "A goal assignment requirement needs at least two goal objects (cp:goalObjectName); with one there is nothing to choose" ;
+    ] ;
+    sh:property [ sh:path cp:hasGoalRegion ; sh:class cp:GoalRegion ; sh:minCount 1 ] ;
+    sh:property [ sh:path cp:colorTolerance ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path cp:maxFinalDistance ; sh:maxCount 1 ; sh:minExclusive 0 ] ;
+    sh:property [ sh:path cp:minEpisodesPerCombination ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ] ;
+    sh:property [
+        sh:path [ sh:inversePath cp:hasRequirement ] ; sh:maxCount 1 ;
+        sh:message "Requirement is linked from more than one axis (cp:hasRequirement); give each axis its own requirement" ;
+    ] ;
+    sh:sparql [
+        sh:message "Requirement is not linked from a GoalAssignmentAxis (cp:hasRequirement)" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS { ?axis a cp:GoalAssignmentAxis ; cp:hasRequirement $this . }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "'{?name}' is the object and a goal object of the same requirement" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT $this ?name WHERE { $this cp:objectName ?name ; cp:goalObjectName ?name . }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "More than one goal assignment requirement for '{?name}'; give each object one requirement" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?name WHERE {
+                $this cp:objectName ?name .
+                ?other a cp:GoalAssignmentRequirement ; cp:objectName ?name .
+                FILTER ($this != ?other)
+            }
+        """ ;
+    ] .
+
+cp:GoalRegionShape a sh:NodeShape ;
+    sh:targetClass cp:GoalRegion ;
+    sh:property [ sh:path cp:name ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:regionXMin ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:regionXMax ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:regionYMin ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path cp:regionYMax ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [
+        sh:path [ sh:inversePath cp:hasGoalRegion ] ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A goal region must belong to exactly one requirement (cp:hasGoalRegion)" ;
+    ] ;
+    sh:sparql [
+        sh:message "Goal region '{?name}' is empty: regionXMin must be < regionXMax and regionYMin < regionYMax" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT $this ?name WHERE {
+                $this cp:name ?name ; cp:regionXMin ?x0 ; cp:regionXMax ?x1 ; cp:regionYMin ?y0 ; cp:regionYMax ?y1 .
+                FILTER (?x0 >= ?x1 || ?y0 >= ?y1)
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Goal regions '{?name}' and '{?other_name}' overlap; a goal object must be in one region only" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?name ?other_name WHERE {
+                ?req cp:hasGoalRegion $this , ?other .
+                FILTER (STR($this) < STR(?other))
+                $this cp:name ?name ; cp:regionXMin ?x0 ; cp:regionXMax ?x1 ; cp:regionYMin ?y0 ; cp:regionYMax ?y1 .
+                ?other cp:name ?other_name ; cp:regionXMin ?u0 ; cp:regionXMax ?u1 ; cp:regionYMin ?v0 ; cp:regionYMax ?v1 .
+                FILTER (?x0 < ?u1 && ?u0 < ?x1 && ?y0 < ?v1 && ?v0 < ?y1)
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        sh:message "Two goal regions of one requirement are named '{?name}'" ;
+        sh:prefixes cp: ;
+        sh:select """
+            SELECT DISTINCT $this ?name WHERE {
+                ?req cp:hasGoalRegion $this , ?other .
+                $this cp:name ?name . ?other cp:name ?name .
+                FILTER ($this != ?other)
+            }
+        """ ;
+    ] .

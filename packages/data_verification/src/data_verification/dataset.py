@@ -119,8 +119,8 @@ def _shards(root: Path) -> list[Path]:
     return shards
 
 
-def _first_rows(root: Path, columns: list[str]) -> dict[str, list]:
-    """``columns`` of each episode's first frame (lowest frame_index), one list entry per episode."""
+def _episode_rows(root: Path, columns: list[str], last: bool = False) -> dict[str, list]:
+    """``columns`` of each episode's first frame (lowest frame_index), or of its last one; one list entry per episode."""
     wanted = ["episode_index", "frame_index", *[c for c in columns if c not in ("episode_index", "frame_index")]]
     tables = []
     for shard in _shards(root):
@@ -132,8 +132,8 @@ def _first_rows(root: Path, columns: list[str]) -> dict[str, list]:
     episodes = table.column("episode_index").to_numpy()
     frames = table.column("frame_index").to_numpy()
     order = np.lexsort((frames, episodes))
-    _, first = np.unique(episodes[order], return_index=True)
-    return table.take(pa.array(order[first])).to_pydict()
+    _, first, counts = np.unique(episodes[order], return_index=True, return_counts=True)
+    return table.take(pa.array(order[first + counts - 1 if last else first])).to_pydict()
 
 
 def read_first_frame_vectors(dataset_root: str | Path, prefix: str, width: int) -> dict[str, dict[int, tuple[float, ...]]]:
@@ -142,6 +142,15 @@ def read_first_frame_vectors(dataset_root: str | Path, prefix: str, width: int) 
     Returns an empty dict when the dataset declares no such column (an older
     recording, or a factor the task does not record). Missing values are NaN.
     """
+    return _frame_vectors(dataset_root, prefix, width)
+
+
+def read_last_frame_vectors(dataset_root: str | Path, prefix: str, width: int) -> dict[str, dict[int, tuple[float, ...]]]:
+    """The same as ``read_first_frame_vectors`` at each episode's last frame."""
+    return _frame_vectors(dataset_root, prefix, width, last=True)
+
+
+def _frame_vectors(dataset_root: str | Path, prefix: str, width: int, last: bool = False) -> dict[str, dict[int, tuple[float, ...]]]:
     root = Path(dataset_root)
     features = json.loads((root / "meta" / "info.json").read_text()).get("features", {})
     keys = sorted(k for k in features if k.startswith(prefix))
@@ -151,7 +160,7 @@ def read_first_frame_vectors(dataset_root: str | Path, prefix: str, width: int) 
         shape = list(features[key].get("shape", []))
         if shape != [width]:
             raise DatasetError(f"Feature '{key}' has shape {shape}; expected [{width}]")
-    rows = _first_rows(root, keys)
+    rows = _episode_rows(root, keys, last)
     result: dict[str, dict[int, tuple[float, ...]]] = {}
     for key in keys:
         values = result.setdefault(key[len(prefix) :], {})
@@ -174,5 +183,5 @@ def read_episode_tasks(dataset_root: str | Path) -> dict[int, str]:
     by_index = {int(i): str(t) for i, t in zip(tasks["task_index"], texts)}
     if not all("task_index" in pq.read_schema(shard).names for shard in _shards(root)):
         return {}
-    rows = _first_rows(root, ["task_index"])
+    rows = _episode_rows(root, ["task_index"])
     return {int(e): by_index[int(t)] for e, t in zip(rows["episode_index"], rows["task_index"]) if t is not None and int(t) in by_index}

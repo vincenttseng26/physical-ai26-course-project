@@ -1,0 +1,145 @@
+# OWL vocabulary of the Goal Assignment axis (extends ontology/core.ttl).
+#
+# In some tasks the look of one object decides where it has to go: in Cube
+# Sorting a red cube belongs on the red platform, and the red platform stands
+# in another place in every episode. By STAR-Gen's definitions (Gao et al.,
+# arXiv:2503.01238, section III-B) such a change is visual (the image changes)
+# and behavioral (the right action changes). None of its 22 axes is that
+# change: V-OBJ, Visual Task Object, covers object colors that "do not affect
+# behavior", VB-POSE, Object Poses, covers positions only. So this axis is an
+# addition, without a cp:starGenAxis.
+#
+# A GoalAssignmentAxis has GoalAssignmentRequirements. A requirement names an
+# object, the goal objects it can belong to, and GoalRegions: rectangles in the
+# table plane in which a goal object can stand. The goal of an episode is the
+# goal object that has the color of the object. A combination is (goal object,
+# region it stands in); every combination needs at least
+# minEpisodesPerCombination episodes.
+#
+# Recorded facts:
+#   ingest   an Episode's task objects also have a FinalPosition (last frame),
+#            in datasets that record colors; the colors themselves are those of
+#            the Object Properties axis (cp:hasObjectColor).
+#   compare  a Run has the ObjectColors the rollout log lists.
+# Derived by the verifier, never written by hand:
+#   verify   one GoalCombination per goal object and region with its
+#            episodeCount and episodes (Verification), and one
+#            GoalAssignmentPlacement per finished run and requirement
+#            (Comparison).
+
+@prefix cp:      <http://taica.course/cp/ontology#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<http://taica.course/cp/ontology/goal_assignment> a owl:Ontology ;
+    dcterms:title "Goal Assignment axis (visual and behavioral; not an axis of STAR-Gen)"@en ;
+    owl:imports <http://taica.course/cp/ontology> , <http://taica.course/cp/ontology/object_property> ;
+    owl:versionIRI <http://taica.course/cp/ontology/goal_assignment/1.0.0> .
+
+# ---- Recorded facts -----------------------------------------------------------
+
+cp:FinalPosition a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:positionX ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:positionY ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:positionZ ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ;
+    rdfs:label "Final Position"@en ;
+    rdfs:comment "Where a task object is in the last recorded frame of an episode, env-local frame, metres, rounded to 6 decimal places."@en .
+
+# ---- Requirements -------------------------------------------------------------
+
+cp:GoalAssignmentAxis a owl:Class ;
+    rdfs:subClassOf
+        cp:GeneralizationAxis ,
+        [ a owl:Restriction ; owl:onProperty cp:hasRequirement ; owl:allValuesFrom cp:GoalAssignmentRequirement ] ;
+    rdfs:label "Goal Assignment"@en ;
+    rdfs:comment "The color of an object decides which goal object it belongs to, and that goal object stands in different places. Visual and behavioral in the terms of STAR-Gen, but none of its axes. Its requirements are goal assignment requirements."@en .
+
+cp:GoalAssignmentRequirement a owl:Class ;
+    rdfs:subClassOf
+        cp:AxisRequirement ,
+        [ a owl:Restriction ; owl:onProperty cp:objectName ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:goalObjectName ; owl:minQualifiedCardinality "2"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasGoalRegion ; owl:someValuesFrom cp:GoalRegion ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasGoalRegion ; owl:allValuesFrom cp:GoalRegion ] ,
+        [ a owl:Restriction ; owl:onProperty cp:colorTolerance ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:maxFinalDistance ; owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerCombination ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
+    rdfs:label "Goal Assignment Requirement"@en ;
+    rdfs:comment "An object, the goal objects it can belong to, the regions these can stand in, and the minimum number of dataset episodes per combination of goal object and region. With maxFinalDistance, every episode must also end with the object at its goal."@en .
+
+cp:GoalRegion a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:name ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:regionXMin ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:regionXMax ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:regionYMin ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:regionYMax ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty [ owl:inverseOf cp:hasGoalRegion ] ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:GoalAssignmentRequirement ] ;
+    rdfs:label "Goal Region"@en ;
+    rdfs:comment "A named rectangle in the table plane (env-local frame, metres) in which a goal object can stand, e.g. the left slot."@en .
+
+# ---- Verification results -----------------------------------------------------
+
+cp:GoalCombination a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:GoalAssignmentRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:goalObjectName ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:inGoalRegion ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:GoalRegion ] ,
+        [ a owl:Restriction ; owl:onProperty cp:combinationEpisode ; owl:allValuesFrom cp:Episode ] ,
+        [ a owl:Restriction ; owl:onProperty cp:episodeCount ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ;
+    rdfs:label "Goal Combination"@en ;
+    rdfs:comment "One goal object in one region, with the dataset episodes in which the object belongs to that goal object and that goal object starts in that region. Written by verify."@en .
+
+cp:GoalAssignmentPlacement a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:ofRun ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:Run ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:GoalAssignmentRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:inGoalCombination ; owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:GoalCombination ] ,
+        [ a owl:Restriction ; owl:onProperty cp:covered ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Goal Assignment Placement"@en ;
+    rdfs:comment "The combination of a finished run for one requirement (none when no goal object has the object's color, or when its goal stands outside every region), and whether that combination has at least minEpisodesPerCombination dataset episodes."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( cp:FinalPosition cp:GoalAssignmentRequirement cp:GoalRegion cp:GoalCombination cp:GoalAssignmentPlacement
+                  cp:Dataset cp:Episode cp:Rollout cp:Run cp:TaskObject cp:Position cp:ObjectColor cp:Finding ) .
+
+# ---- Object properties --------------------------------------------------------
+
+cp:hasFinalPosition a owl:ObjectProperty ;
+    rdfs:label "has final position"@en ;
+    rdfs:comment "A task object of an episode has its position in the episode's last frame."@en .
+cp:hasGoalRegion a owl:ObjectProperty ; rdfs:label "has goal region"@en .
+cp:inGoalRegion a owl:ObjectProperty ; rdfs:label "in goal region"@en .
+cp:inGoalCombination a owl:ObjectProperty ; rdfs:label "in goal combination"@en .
+cp:combinationEpisode a owl:ObjectProperty ;
+    rdfs:label "combination episode"@en ;
+    rdfs:comment "A goal combination has the dataset episodes counted in it."@en .
+
+# ---- Datatype properties ------------------------------------------------------
+
+cp:objectName a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "object name"@en ;
+    rdfs:comment "The scene name of the object a requirement is about, as in the dataset column object_position.<name>."@en .
+cp:goalObjectName a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "goal object name"@en ;
+    rdfs:comment "The scene name of an object that can be the goal, as in the dataset columns object_position.<name> and object_color.<name>."@en .
+cp:colorTolerance a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "color tolerance"@en ;
+    rdfs:comment "Two objects have the same color when no channel (red, green, blue) differs by more than this."@en .
+cp:maxFinalDistance a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "maximum final distance"@en ;
+    rdfs:comment "The largest distance in the table plane, in metres, between the object and its goal in the last frame of an episode. Without it the end of the episodes is not checked."@en .
+cp:minEpisodesPerCombination a owl:DatatypeProperty ;
+    rdfs:range xsd:positiveInteger ;
+    rdfs:label "minimum episodes per combination"@en .
+cp:regionXMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "region X minimum"@en .
+cp:regionXMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "region X maximum"@en .
+cp:regionYMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "region Y minimum"@en .
+cp:regionYMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "region Y maximum"@en .

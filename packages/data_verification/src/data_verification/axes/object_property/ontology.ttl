@@ -108,7 +108,7 @@ cp:ReferencePlacement a owl:Class ;
 
 cp:hasObjectColor a owl:ObjectProperty ;
     rdfs:label "has object color"@en ;
-    rdfs:comment "An episode has the color of each recorded object at its start."@en .
+    rdfs:comment "An episode has the color of each recorded object at its start; a run too, when the rollout log lists it (axis Goal Assignment)."@en .
 cp:hasReference a owl:ObjectProperty ; rdfs:label "has reference"@en .
 cp:inReference a owl:ObjectProperty ; rdfs:label "in reference"@en .
 

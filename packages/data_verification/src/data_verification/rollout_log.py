@@ -14,8 +14,9 @@ from pathlib import Path
 ROLLOUT_LOG_VERSION = 1
 OBJECT_POSITION_FACTOR = "object_position"
 LIGHTING_FACTOR = "lighting"
+OBJECT_COLOR_FACTOR = "object_color"
 # Factor -> the values of each entry.
-_FACTOR_VALUES = {OBJECT_POSITION_FACTOR: "[x, y, z]", LIGHTING_FACTOR: "[intensity, color_temperature]"}
+_FACTOR_VALUES = {OBJECT_POSITION_FACTOR: "[x, y, z]", LIGHTING_FACTOR: "[intensity, color_temperature]", OBJECT_COLOR_FACTOR: "[r, g, b]"}
 STATUSES = ("succeeded", "failed", "aborted")
 
 
@@ -49,6 +50,10 @@ class RolloutRun:
         """light name -> (intensity, color temperature) at the start of the run."""
         return {name: (float(v[0]), float(v[1])) for name, v in self.factors.get(LIGHTING_FACTOR, {}).items()}
 
+    @property
+    def object_colors(self) -> dict[str, tuple[float, float, float]]:
+        """object name -> (r, g, b) at the start of the run (only tasks that log it, axis Goal Assignment)."""
+        return {name: (float(v[0]), float(v[1]), float(v[2])) for name, v in self.factors.get(OBJECT_COLOR_FACTOR, {}).items()}
 
 
 @dataclass

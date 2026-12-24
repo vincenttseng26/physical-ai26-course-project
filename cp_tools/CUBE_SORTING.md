@@ -46,5 +46,10 @@ The datasets have the same size, so the number of episodes cannot explain a diff
 3. D3: at least 80 % over all 9 combinations with every policy.
 4. The three axes provided by the course accept all three datasets; a check of the combinations rejects D1 and D2.
 
+How the fourth one is tested, also fixed before the recordings: with the specs in `my_specs/cube_sorting/`, whose files give
+the reasons for their values. The combinations are checked by the axis [Goal Assignment](../docs/goal_assignment.md), which
+this project adds to the verification tools. The provided axis Object Properties is applied to the platforms only. It
+demands that an object has the same color in every episode, so for the cube it would reject all three datasets.
+
 Rule, as in the Entry Level: one dataset is better than another only if each of its three policies succeeds in more
 episodes than each of the other's. If two datasets were equally good, this would happen for a given one in 1 of 20 cases.

@@ -1,0 +1,27 @@
+# Image Augmentations axis (STAR-Gen V-AUG) for Cube Sorting, factor: lighting.
+#
+# Fill in every "TODO" in a copy of this file, then verify the dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# The light is the task's RectLight (dataset column lighting.rect_light).
+# Units: intensity as USD inputs:intensity, color temperature in kelvin.
+#
+# Guide: docs/image_augmentation.md
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:image_augmentation_axis a cp:ImageAugmentationAxis .
+
+# --- BEGIN LIGHT ---
+spec:image_augmentation_axis cp:hasRequirement spec:rect_light_requirement .
+
+spec:rect_light_requirement a cp:LightingRequirement ;
+    # Must match the dataset column name lighting.rect_light.
+    cp:lightName "rect_light" ;
+    cp:intensityMin "TODO" ; cp:intensityMax "TODO" ;
+    cp:colorTemperatureMin "TODO" ; cp:colorTemperatureMax "TODO" ;
+    cp:numBinsIntensity "TODO" ; cp:numBinsColorTemperature "TODO" ;
+    cp:minEpisodesPerCell "TODO" .
+# --- END LIGHT ---

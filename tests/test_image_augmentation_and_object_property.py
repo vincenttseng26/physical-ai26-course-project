@@ -318,8 +318,10 @@ def test_every_task_ships_a_spec_per_axis() -> None:
     from data_verification import registry
 
     root = Path(__file__).resolve().parents[1] / "specs"
+    axes = {v.name for v in registry.VERIFIERS}
     for task in ("cup_stacking", "cutlery_arrangement", "toy_blocks_collection"):
-        assert sorted(p.stem for p in (root / task).glob("*.ttl")) == sorted(v.name for v in registry.VERIFIERS)
+        assert {p.stem for p in (root / task).glob("*.ttl")} == axes - {"goal_assignment"}, "no object changes its color in these tasks"
+    assert {p.stem for p in (root / "cube_sorting").glob("*.ttl")} == axes - {"relative_position"}
 
 
 # ---- Reference forms (simulator/utils/scene_factors.py, loaded without the simulator) ----------

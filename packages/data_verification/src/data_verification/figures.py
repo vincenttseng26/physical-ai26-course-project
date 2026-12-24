@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .axes.goal_assignment.coverage import GoalAssignmentCheck, GoalAssignmentComparison
 from .axes.image_augmentation.coverage import LightingCheck, LightingComparison
 from .axes.object_pose.compare import ObjectPositionComparison
 from .axes.object_pose.coverage import ObjectPositionCheck
@@ -124,17 +125,33 @@ def _grid_rects(x_range, y_range, counts) -> list[tuple[Rect, int]]:
     return [((x_range[0] + i * dx, x_range[0] + (i + 1) * dx, y_range[0] + j * dy, y_range[0] + (j + 1) * dy), counts[j][i]) for j in range(nh) for i in range(nw)]
 
 
-def _dataset_figure(cells, minimum, inside, labels, title, annotate, path: Path, optional: list[bool] | None = None) -> Path:
+def _dataset_figure(cells, minimum, inside, labels, title, annotate, path: Path, optional: list[bool] | None = None, names=None) -> Path:
     fig, ax = _pyplot().subplots(figsize=(7, 5.5))
     _counts_panel(fig, ax, cells, minimum, inside, labels, title, annotate, optional)
+    _name_cells([ax], names)
     return _save(fig, path)
 
 
-def _comparison_figure(count_cells, run_cells, minimum, inside, labels, title, annotate, path: Path, optional: list[bool] | None = None) -> Path:
+def _comparison_figure(count_cells, run_cells, minimum, inside, labels, title, annotate, path: Path, optional: list[bool] | None = None, names=None) -> Path:
     fig, (left, right) = _pyplot().subplots(1, 2, figsize=(14, 5.5))
     _counts_panel(fig, left, count_cells, minimum, inside, labels, f"{title}: dataset episodes per cell", annotate, optional)
     _runs_panel(fig, right, run_cells, inside, labels, f"{title}: rollout runs per cell (colour = success rate)", annotate)
+    _name_cells([left, right], names)
     return _save(fig, path)
+
+
+def _name_cells(axes, names: tuple[list[str], list[str]] | None) -> None:
+    """Names of the columns and rows at the cells' centres, for cells that are categories instead of ranges."""
+    for ax in axes if names else []:
+        columns, rows = names
+        ax.set_xticks([i + 0.5 for i in range(len(columns))], columns)
+        ax.set_yticks([j + 0.5 for j in range(len(rows))], rows)
+        ax.tick_params(length=0)
+
+
+def _combination_rect(req, combination) -> Rect:
+    i, j = [r.name for r in req.regions].index(combination[1]), req.goals.index(combination[0])
+    return (i, i + 1, j, j + 1)
 
 
 def _offset_labels(req) -> tuple[str, str]:
@@ -199,6 +216,15 @@ def save_figures(store_root: Path, result, checks: bool = True, comparisons: boo
                         f"{r.label}: episodes per cell ({t.cells_covered}/{t.cells_total} covered)", annotate,
                         out / f"{check.spec}__{r.file_label}.png", [not need for row in t.required for need in row],
                     ))
+            elif isinstance(axis, GoalAssignmentCheck):
+                for t in axis.coverage:
+                    r = t.req
+                    paths.append(_dataset_figure(
+                        [(_combination_rect(r, c), len(episodes)) for c, episodes in t.episodes.items()], r.min_episodes,
+                        (0, len(r.regions), 0, len(r.goals)), ("region of the goal", f"goal of {r.object_name}"),
+                        f"{r.object_name}: episodes per goal and region ({t.combinations_covered}/{len(t.episodes)} covered)", True,
+                        out / f"{check.spec}__{r.object_name}_goal.png", names=([x.name for x in r.regions], r.goals),
+                    ))
     for comparison in result.comparisons if comparisons else []:
         for axis in comparison.axes:
             stem = f"{comparison.spec}__{comparison.rollout}"
@@ -243,5 +269,14 @@ def save_figures(store_root: Path, result, checks: bool = True, comparisons: boo
                         [(rect, e) for rect, e, _, _, _ in rows], [(rect, n, s) for rect, _, n, s, _ in rows],
                         r.min_episodes, (float(r.x0), float(r.x1), float(r.y0), float(r.y1)), _offset_labels(r), r.label, annotate,
                         compare_out / f"{stem}__{r.file_label}.png", [free for *_, free in rows],
+                    ))
+            elif isinstance(axis, GoalAssignmentComparison):
+                for o in axis.objects:
+                    r = o.req
+                    paths.append(_comparison_figure(
+                        [(_combination_rect(r, c), g.episodes) for c, g in o.groups.items()],
+                        [(_combination_rect(r, c), g.runs, g.successes) for c, g in o.groups.items()],
+                        r.min_episodes, (0, len(r.regions), 0, len(r.goals)), ("region of the goal", f"goal of {r.object_name}"), r.object_name, True,
+                        compare_out / f"{stem}__{r.object_name}_goal.png", names=([x.name for x in r.regions], r.goals),
                     ))
     return paths

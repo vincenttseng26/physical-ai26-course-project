@@ -89,6 +89,17 @@ def add_task_object(
     return obj
 
 
+def add_final_position(graph: Graph, episode: URIRef, name: str, xyz: tuple[float, float, float]) -> URIRef:
+    """Where a task object is in the last frame of an episode (``<episode>/object/<name>/final_position``)."""
+    obj = URIRef(f"{episode}/object/{quote(name, safe='')}")
+    position = URIRef(f"{obj}/final_position")
+    graph.add((obj, CP.hasFinalPosition, position))
+    graph.add((position, RDF.type, CP.FinalPosition))
+    for p, value in zip((CP.positionX, CP.positionY, CP.positionZ), xyz):
+        graph.add((position, p, decimal_literal(value)))
+    return position
+
+
 def add_light_condition(graph: Graph, owner: URIRef, name: str, intensity: float, color_temperature: float) -> URIRef:
     """A light's intensity and color temperature in an episode or run (``<owner>/light/<name>``)."""
     node = URIRef(f"{owner}/light/{quote(name, safe='')}")

@@ -1,0 +1,59 @@
+# Goal Assignment axis (added by this project) for Cube Sorting: is every
+# platform the goal in every slot, and does every episode end at the goal?
+#
+# Fill in every "TODO" in a copy of this file, then verify the dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# The goal of an episode is the goal object that has the color of the object. A
+# combination is (goal object, region it starts in). Every combination needs at
+# least minEpisodesPerCombination episodes.
+#
+# Guide: docs/goal_assignment.md
+#
+# Units and frame: metres, env-local frame. Seen from the robot, x grows from
+# left to right.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:goal_assignment_axis a cp:GoalAssignmentAxis .
+
+# --- BEGIN OBJECT ---
+spec:goal_assignment_axis cp:hasRequirement spec:cube_goal_requirement .
+
+spec:cube_goal_requirement a cp:GoalAssignmentRequirement ;
+    # The object whose color decides the goal, and the goal objects. Each name
+    # must match the dataset columns object_position.<name> and object_color.<name>.
+    cp:objectName "cube" ;
+    cp:goalObjectName "red_platform" , "green_platform" , "blue_platform" ;
+    cp:hasGoalRegion spec:left_slot , spec:middle_slot , spec:right_slot ;
+
+    # Two objects have the same color when no channel (0 to 1) differs by more
+    # than this. A number, e.g. 0.05.
+    cp:colorTolerance "TODO" ;
+
+    # Largest distance between the object and its goal in the last frame, in the
+    # table plane. A number, e.g. 0.04. Delete the line to leave the end of the
+    # episodes unchecked.
+    cp:maxFinalDistance "TODO" ;
+
+    # Whole number, e.g. 10.
+    cp:minEpisodesPerCombination "TODO" .
+
+# The regions a goal object can start in. They must not overlap.
+spec:left_slot a cp:GoalRegion ;
+    cp:name "left" ;
+    cp:regionXMin "TODO" ; cp:regionXMax "TODO" ;
+    cp:regionYMin "TODO" ; cp:regionYMax "TODO" .
+
+spec:middle_slot a cp:GoalRegion ;
+    cp:name "middle" ;
+    cp:regionXMin "TODO" ; cp:regionXMax "TODO" ;
+    cp:regionYMin "TODO" ; cp:regionYMax "TODO" .
+
+spec:right_slot a cp:GoalRegion ;
+    cp:name "right" ;
+    cp:regionXMin "TODO" ; cp:regionXMax "TODO" ;
+    cp:regionYMin "TODO" ; cp:regionYMax "TODO" .
+# --- END OBJECT ---

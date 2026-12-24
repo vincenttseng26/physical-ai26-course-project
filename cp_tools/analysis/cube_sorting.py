@@ -189,16 +189,13 @@ def plot_combinations(datasets: list[str], counts: dict, minimum: int, runs: dic
     """Top: episodes per combination in the dataset. Bottom: success of all its policies per combination."""
     from data_verification.figures import BELOW, _count_color
 
-    ramp = matplotlib.colormaps["Blues"]
     fig, axes = plt.subplots(2, len(datasets), figsize=(2.05 * len(datasets) + 0.6, 4.3), squeeze=False)
     top = max(int(counts[d].max()) for d in datasets)
     for column, d in enumerate(datasets):
         recorded = counts[d] >= minimum
-        wins, n = success_table(runs[d])
-        rate = wins / np.maximum(n, 1)
         _cells(axes[0][column], counts[d], lambda c, s: str(counts[d][c, s]), lambda v, c, s: BELOW if v < minimum else _count_color(int(v), minimum, top),
                lambda v: "white" if v > (minimum + top) / 2 else "black", recorded)
-        _cells(axes[1][column], rate, lambda c, s: f"{100 * rate[c, s]:.0f} %", lambda v, c, s: ramp(0.06 + 0.84 * v), lambda v: "white" if v > 0.55 else "black", recorded)
+        _success_map(axes[1][column], runs[d], recorded)
         axes[0][column].set_title(d, fontsize=10)
     axes[0][0].set_ylabel("Episodes in the dataset\ncolor of the cube", fontsize=8)
     axes[1][0].set_ylabel("Success of the policies\ncolor of the cube", fontsize=8)
@@ -211,27 +208,72 @@ def plot_combinations(datasets: list[str], counts: dict, minimum: int, runs: dic
     plt.close(fig)
 
 
-def plot_endings(datasets: list[str], results: dict, path: Path) -> None:
-    """How the episodes ended, separately for recorded and missing combinations of every dataset."""
+def _success_map(ax, runs: pd.DataFrame, recorded: np.ndarray, unit: str = " %") -> None:
+    ramp = matplotlib.colormaps["Blues"]
+    wins, n = success_table(runs)
+    rate = wins / np.maximum(n, 1)
+    _cells(ax, rate, lambda c, s: f"{100 * rate[c, s]:.0f}{unit}", lambda v, c, s: ramp(0.06 + 0.84 * v), lambda v: "white" if v > 0.55 else "black", recorded)
+
+
+def _ending_bars(ax, datasets: list[str], results: dict, least: float = 6) -> list[tuple[str, dict]]:
+    """One stacked bar for the recorded and one for the missing combinations of every dataset; shares below ``least`` % have no number."""
     bars = [(f"{d}, {part}", results[d]["together"][part]) for d in datasets for part in ("recorded", "missing") if results[d]["together"][part]["runs"]]
-    fig, ax = plt.subplots(figsize=(6.6, 0.34 * len(bars) + 0.95))
     for y, (_, entry) in enumerate(bars):
         left = 0.0
         for mode, color in zip(MODES, MODE_COLORS):
             width = 100 * entry["modes"][mode] / entry["runs"]
             ax.barh(y, width, left=left, height=0.68, color=color, edgecolor="white", lw=1.0)
-            if width >= 6:
+            if width >= least:
                 ax.text(left + width / 2, y, f"{width:.0f}", ha="center", va="center", fontsize=7.5, color="black" if mode in ("own platform", "not grasped") else "white")
             left += width
     ax.set(xlim=(0, 100), ylim=(len(bars) - 0.5, -0.5), xlabel="episodes (%)")
-    ax.set_yticks(range(len(bars)), [f"{name} ({entry['runs']} episodes)" for name, entry in bars])
     ax.tick_params(labelsize=8, length=0)
     ax.xaxis.label.set_size(8)
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
+    return bars
+
+
+def plot_endings(datasets: list[str], results: dict, path: Path) -> None:
+    """How the episodes ended, separately for recorded and missing combinations of every dataset."""
+    parts = sum(bool(results[d]["together"][part]["runs"]) for d in datasets for part in ("recorded", "missing"))
+    fig, ax = plt.subplots(figsize=(6.6, 0.34 * parts + 0.95))
+    bars = _ending_bars(ax, datasets, results)
+    ax.set_yticks(range(len(bars)), [f"{name} ({entry['runs']} episodes)" for name, entry in bars])
     handles = [Rectangle((0, 0), 1, 1, color=color) for color in MODE_COLORS]
     ax.legend(handles, MODES, ncols=len(MODES), loc="lower center", bbox_to_anchor=(0.36, 1.0), frameon=False, fontsize=7.5, handlelength=1, columnspacing=1.0)
     fig.tight_layout(pad=0.5)
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
+def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[str, pd.DataFrame], results: dict, path: Path) -> None:
+    """The figure of the report: success per combination (recorded ones outlined) and the endings, side by side."""
+    width, height, bottom, side, gap, left = 7.4, 2.12, 0.42, 1.26, 0.14, 0.58  # inches
+    fig = plt.figure(figsize=(width, height))
+
+    def area(x: float, w: float):
+        return fig.add_axes((x / width, bottom / height, w / width, side / height))
+
+    for i, d in enumerate(datasets):
+        ax = area(left + i * (side + gap), side)
+        _success_map(ax, runs[d], counts[d] >= minimum, unit="")
+        ax.set_title(f"{d}: success (%)", fontsize=8, pad=3)
+        ax.set_xlabel("slot of its platform", fontsize=8, labelpad=2)
+        ax.tick_params(labelsize=7.5, pad=2)
+        if i:
+            ax.set_yticklabels([])
+        else:
+            ax.set_ylabel("color of the cube", fontsize=8, labelpad=2)
+    start = left + len(datasets) * (side + gap) + 0.72
+    ax = area(start, width - 0.12 - start)
+    bars = _ending_bars(ax, datasets, results, least=9)
+    ax.set_yticks(range(len(bars)), [name.replace(", ", " ") for name, _ in bars])
+    ax.tick_params(labelsize=7.5, pad=2)
+    ax.xaxis.labelpad = 2
+    handles = [Rectangle((0, 0), 1, 1, color=color) for color in MODE_COLORS]
+    ax.legend(handles, MODES, ncols=3, loc="lower right", bbox_to_anchor=(1.03, 0.98), frameon=False, fontsize=7, handlelength=0.9, handletextpad=0.4,
+              columnspacing=0.9, labelspacing=0.25)
     fig.savefig(path, dpi=300)
     plt.close(fig)
 
@@ -300,7 +342,8 @@ def main(argv: list[str] | None = None) -> int:
     (args.out / "summary.json").write_text(json.dumps({"datasets": results, "expectations": checks, "rule": ranking}, indent=1))
     plot_combinations(datasets, counts, minimum, runs, args.out / "combinations.png")
     plot_endings(datasets, results, args.out / "endings.png")
-    print(f"\nWrote {args.out}/summary.json, combinations.png and endings.png")
+    plot_overview(datasets, counts, minimum, runs, results, args.out / "overview.png")
+    print(f"\nWrote {args.out}/summary.json, combinations.png, endings.png and overview.png")
     return 0
 
 

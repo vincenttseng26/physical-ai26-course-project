@@ -195,7 +195,7 @@ class TestMain(unittest.TestCase):
             self.assertEqual([r["met"] for r in result["expectations"]], [True] * 4)
             self.assertEqual([(r["better"], r["than"]) for r in result["rule"] if r["holds"]], [("D3", "D1")])
             self.assertIn("D3 is better than D1 ([9, 9, 9] vs [3, 3, 3]; by chance 1 in 20)", text)
-            for figure in ("combinations.png", "endings.png"):
+            for figure in ("combinations.png", "endings.png", "overview.png"):
                 self.assertGreater((tmp / "out" / figure).stat().st_size, 5000)
 
     def test_refused(self):

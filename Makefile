@@ -88,6 +88,7 @@ test:
 		tests/test_drop_episodes.py \
 		tests/test_replay_attempts.py \
 		tests/test_cup_stacking_controllers.py \
+		tests/test_cube_sorting.py \
 		tests/test_episode_buffers.py
 
 # Interactive shell with .venv active (exit to leave).

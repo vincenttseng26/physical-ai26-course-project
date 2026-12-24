@@ -137,6 +137,11 @@ class CupStackingStateMachine(StateMachineBase):
     # False: v0 check, blue cup within 5 cm of the pink cup in x and y (no height check).
     # True: the task's own success term (xy tolerance and z range), see CupStackingStrictStateMachine.
     STRICT_SUCCESS: bool = False
+    # What to pick up, where to put it, and the height of the hand above the first; other tasks override these.
+    pick_name: str = _BLUE_CUP_NAME
+    place_name: str = _PINK_CUP_NAME
+    HOVER_Z_OFFSET: float = _HOVER_Z_OFFSET
+    GRASP_Z_OFFSET: float = _GRASP_Z_OFFSET
 
     def __init__(self) -> None:
         self._strict_xy_tolerance: float = _STRICT_XY_TOLERANCE
@@ -215,8 +220,8 @@ class CupStackingStateMachine(StateMachineBase):
 
     def success_mask(self, env) -> torch.Tensor:
         """(num_envs,) bool: which envs have the blue cup centered over and above the pink cup."""
-        blue_cup_pos = env.scene[_BLUE_CUP_NAME].data.root_pos_w - env.scene.env_origins
-        pink_cup_pos = env.scene[_PINK_CUP_NAME].data.root_pos_w - env.scene.env_origins
+        blue_cup_pos = env.scene[self.pick_name].data.root_pos_w - env.scene.env_origins
+        pink_cup_pos = env.scene[self.place_name].data.root_pos_w - env.scene.env_origins
 
         if self.STRICT_SUCCESS:
             # Same test as blue_cup_on_top_pink_cup (the task and eval success termination).
@@ -243,8 +248,8 @@ class CupStackingStateMachine(StateMachineBase):
     def get_action(self, env) -> torch.Tensor:
         robot = env.scene["robot"]
 
-        blue_cup_pos_w = env.scene[_BLUE_CUP_NAME].data.root_pos_w.clone()
-        pink_cup_pos_w = env.scene[_PINK_CUP_NAME].data.root_pos_w.clone()
+        blue_cup_pos_w = env.scene[self.pick_name].data.root_pos_w.clone()
+        pink_cup_pos_w = env.scene[self.place_name].data.root_pos_w.clone()
 
         device = env.device
         num_envs = env.num_envs
@@ -277,7 +282,7 @@ class CupStackingStateMachine(StateMachineBase):
 
     def _phase_move_above_target(self, blue_cup_pos_w, num_envs, device):
         target_pos_w = blue_cup_pos_w.clone()
-        target_pos_w[:, 2] += _HOVER_Z_OFFSET
+        target_pos_w[:, 2] += self.HOVER_Z_OFFSET
         if self._initial_ee_pos_w is not None:
             denom = max(self._events_dt[0] - 1, 1)
             alpha = min(self._step_count / denom, 1.0)
@@ -286,7 +291,7 @@ class CupStackingStateMachine(StateMachineBase):
 
     def _phase_approach_blue(self, blue_cup_pos_w, num_envs, device):
         target_pos_w = blue_cup_pos_w.clone()
-        target_pos_w[:, 2] += _GRASP_Z_OFFSET
+        target_pos_w[:, 2] += self.GRASP_Z_OFFSET
         return target_pos_w, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
 
     def _phase_grasp_blue(self, blue_cup_pos_w, num_envs, device):
@@ -579,8 +584,8 @@ class CupStackingPlaceStateMachine(CupStackingStrictStateMachine):
 
         robot = env.scene["robot"]
         hand_pos_w = self._ee_pos_w(robot)
-        blue_cup_pos_w = env.scene[_BLUE_CUP_NAME].data.root_pos_w.clone()
-        pink_cup_pos_w = env.scene[_PINK_CUP_NAME].data.root_pos_w.clone()
+        blue_cup_pos_w = env.scene[self.pick_name].data.root_pos_w.clone()
+        pink_cup_pos_w = env.scene[self.place_name].data.root_pos_w.clone()
         gripper = _GRIPPER_OPEN
 
         if self._event in (self._CARRY, self._LOWER):
@@ -703,7 +708,7 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
         # After the action has been computed: it belongs to the observation before the displacement.
         if self._event <= self._APPROACH:
             self._next_shift -= 1
-            height = self._hand_pos_w[:, 2] - env.scene[_BLUE_CUP_NAME].data.root_pos_w[:, 2]
+            height = self._hand_pos_w[:, 2] - env.scene[self.pick_name].data.root_pos_w[:, 2]
             new_image_next = (self._steps + 1) % self.CAMERA_PERIOD == 0
             if self._next_shift <= 0 and new_image_next and bool((height >= self.MIN_SHIFT_HEIGHT).all()):
                 self._displace_hand(env)
@@ -712,7 +717,7 @@ class CupStackingRecoveryStateMachine(CupStackingPlaceStateMachine):
 
     def _phase_move_above_target(self, blue_cup_pos_w, num_envs, device):
         target_pos_w = blue_cup_pos_w.clone()
-        target_pos_w[:, 2] += _HOVER_Z_OFFSET
+        target_pos_w[:, 2] += self.HOVER_Z_OFFSET
         return target_pos_w, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
 
     def _phase_approach_blue(self, blue_cup_pos_w, num_envs, device):

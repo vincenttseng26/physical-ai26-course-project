@@ -73,6 +73,7 @@ from simulator.datagen.state_machine.cup_stacking import (
     CupStackingStateMachine,
     CupStackingStrictStateMachine,
 )
+from simulator.datagen.state_machine.cube_sorting import CubeSortingStateMachine
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
 
@@ -89,6 +90,10 @@ TASK_REGISTRY = {
     "HCIS-CupStacking-SingleArm-v3": (CupStackingRecoveryStateMachine, "keyboard"),
     # The v3 controller without its standstill above the pink cup.
     "HCIS-CupStacking-SingleArm-v4": (CupStackingPromptStateMachine, "keyboard"),
+    # Self-defined task; the variants differ in the recorded combinations of cube color and platform slot.
+    "HCIS-CubeSorting-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
+    "HCIS-CubeSortingD1-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
+    "HCIS-CubeSortingD2-SingleArm-v0": (CubeSortingStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
 }

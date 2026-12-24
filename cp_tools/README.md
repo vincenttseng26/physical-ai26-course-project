@@ -1,5 +1,7 @@
 # Cup Stacking: additions to the course repository
 
+This file covers the Entry Level (Cup Stacking). The Advanced Level, a self-defined task, is in [CUBE_SORTING.md](CUBE_SORTING.md).
+
 Everything our group added on top of the course repository for the Entry Level, and the commands that
 reproduce them. The provided `HCIS-CupStacking-SingleArm-v0` task, the evaluation files in
 `eval/`, and the robot's joint damping and stiffness are unchanged.

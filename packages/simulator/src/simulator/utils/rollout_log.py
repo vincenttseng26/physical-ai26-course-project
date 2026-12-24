@@ -26,7 +26,8 @@ columns; see ``scene_factors.py``); a task without lights logs none.
 reads which reference form it used).
 
 ``factors`` is keyed by factor (STAR-Gen): ``object_position`` (axis Object
-Poses), ``lighting`` (axis Image Augmentations). A further factor logs its value
+Poses), ``lighting`` (axis Image Augmentations), and, for a task configuration with
+``log_object_colors = True``, ``object_color`` = ``[r, g, b]`` (axis Goal Assignment). A further factor logs its value
 under its own key.
 
 Read back by ``data_verification.rollout_log``; keep ``ROLLOUT_LOG_VERSION`` and
@@ -42,6 +43,7 @@ from pathlib import Path
 ROLLOUT_LOG_VERSION = 1
 OBJECT_POSITION_FACTOR = "object_position"
 LIGHTING_FACTOR = "lighting"
+OBJECT_COLOR_FACTOR = "object_color"
 
 
 def file_sha256(path: str | Path) -> str:
@@ -85,16 +87,21 @@ def object_positions(scene, env_ids, names: list[str] | None = None) -> dict[str
 
 def start_factors(scene, env_cfg, env_ids) -> list[dict[str, dict]]:
     """The ``factors`` of each env in ``env_ids`` right after a reset: object positions and lighting."""
-    from .scene_factors import light_values
+    from .scene_factors import light_values, object_colors
 
     ids = list(env_ids)
     positions = object_positions(scene, ids, getattr(env_cfg, "tracked_object_names", None))
     lights = {name: light_values(scene, name, ids) for name in getattr(env_cfg, "recorded_light_names", [])}
+    # Only a task whose colors change between episodes logs them.
+    colored = list(getattr(env_cfg, "object_references", {})) if getattr(env_cfg, "log_object_colors", False) else []
+    colors = object_colors(scene, colored, ids) if colored else {}
     factors = []
     for k in range(len(ids)):
         entry = {OBJECT_POSITION_FACTOR: {name: values[k] for name, values in positions.items()}}
         if lights:
             entry[LIGHTING_FACTOR] = {name: values[k] for name, values in lights.items()}
+        if colors:
+            entry[OBJECT_COLOR_FACTOR] = {name: values[k] for name, values in colors.items()}
         factors.append(entry)
     return factors
 

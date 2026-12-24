@@ -11,6 +11,17 @@ This repository provides a simulation-based learning framework for robot manipul
 the whole pipeline (setup, recording, verification, training, evaluation, and
 diagnosis) and links to the detailed guides below.
 
+## This fork: our course project
+
+| Level | Task | What we changed, results, and the commands to reproduce them |
+|---|---|---|
+| Entry | Cup Stacking | [cp_tools/README.md](cp_tools/README.md) |
+| Advanced | Cube Sorting, a task of our own | [cp_tools/CUBE_SORTING.md](cp_tools/CUBE_SORTING.md) (with setup, seeds, dataset splits and a reproducibility checklist) |
+
+We added two axes to the data verification: [Relative Position](docs/relative_position.md) and
+[Goal Assignment](docs/goal_assignment.md). Everything below is the documentation of the course
+repository.
+
 ## Python environments
 
 Two [uv](https://docs.astral.sh/uv/) environments are kept separate, because

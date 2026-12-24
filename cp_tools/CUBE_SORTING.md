@@ -32,7 +32,9 @@ The datasets have the same size, so the number of episodes cannot explain a diff
 ## Protocol
 
 - Recording: `CubeSortingStateMachine`, the controller of Cup Stacking iteration 4 with new objects (it displaces the hand
-  before the grasp and records the correction). Seeds 101 (D1), 102 (D2), 103 (D3).
+  before the grasp and records the correction). Seed 101 for all three, so that attempt *i* has the same cube position, offsets
+  of the platforms, light, turn of the gripper and displacements in D1, D2 and D3, and only the combination differs. (Until a
+  review on 2026-12-24, before any recording, this plan had the seeds 101, 102 and 103.)
 - Training: ACT with the settings of the Entry Level (100,000 steps, batch size 8), seeds 1000, 1001 and 1002 for every
   dataset. Only the last checkpoint is evaluated.
 - Evaluation: `eval/cube_sorting_eval.py`, seed 42, 180 episodes, 20 of each combination. Episode i has the same start for
@@ -69,13 +71,14 @@ episodes than each of the other's. If two datasets were equally good, this would
 
 ## Setup
 
-As for the Entry Level: [cp_tools/README.md, Setup](README.md#setup) (`make install-gen`, `make install-sim`, and on an RTX
-50-series GPU the CUDA 12.8 build of PyTorch). Recording and evaluation need about 6 GB of GPU memory, training 5 GB.
+As for the Entry Level: [cp_tools/README.md, Setup](README.md#setup), with `make install-dev` instead of `make install-gen` (it adds
+pytest), `make install-sim`, and on an RTX 50-series GPU the CUDA 12.8 build of PyTorch. Recording and evaluation need about 6 GB of
+GPU memory, training 5 GB.
 
 Two checks before the long runs:
 
 ```bash
-uv run pytest tests/test_cube_sorting.py tests/test_goal_assignment.py cp_tools/analysis/tests/test_cube_sorting_analysis.py
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run --extra dev pytest tests/test_cube_sorting.py tests/test_goal_assignment.py cp_tools/analysis/tests/test_cube_sorting_analysis.py
 # simulator shell: 9 attempts, one of each combination, about 5 minutes; all 9 should end with "success"
 python scripts/datagen/generate.py --task HCIS-CubeSorting-SingleArm-v0 --num_envs 1 --num_demos 9 --seed 9001 \
     --device cuda --enable_cameras --headless --step_hz 1000
@@ -95,8 +98,8 @@ record() {  # task, seed, dataset name
         --headless --record --use_lerobot_recorder --lerobot_dataset_repo_id "${HF_USER}/$3" --step_hz 1000
 }
 record HCIS-CubeSortingD1-SingleArm-v0 101 cubesort_d1
-record HCIS-CubeSortingD2-SingleArm-v0 102 cubesort_d2
-record HCIS-CubeSorting-SingleArm-v0   103 cubesort_d3
+record HCIS-CubeSortingD2-SingleArm-v0 101 cubesort_d2
+record HCIS-CubeSorting-SingleArm-v0   101 cubesort_d3
 ```
 
 `--num_demos` counts attempts; an attempt that fails is not saved. The combinations are drawn in shuffled blocks (3, 6 or 9
@@ -136,10 +139,10 @@ evaluate() {  # dataset, training seed
     local out="outputs/rollout_record/sort_$1_s$2"
     ROLLOUT_RECORD_DIR="$out" python cp_tools/rollout_record.py --task=eval/cube_sorting_eval.py --policy_type=lerobot-act \
         --policy_checkpoint_path="outputs/train/act_sort_$1_s$2/checkpoints/100000/pretrained_model" \
-        --device=cuda --enable_cameras --headless --eval_rounds=180 --seed=42
+        --device=cuda --enable_cameras --headless --eval_rounds=180 --seed=42 || return 1
     cp "$(ls -t outputs/rollout/*.jsonl | head -1)" "$out/rollout.jsonl"   # the log of this rollout, next to its videos
 }
-for s in 1000 1001 1002; do for d in d1 d2 d3; do evaluate $d $s; done; done
+for s in 1000 1001 1002; do for d in d1 d2 d3; do evaluate $d $s || break 2; done; done
 ```
 
 Run one evaluation at a time: the last line of `evaluate` takes the newest log.
@@ -166,13 +169,14 @@ uv run python cp_tools/analysis/cube_sorting.py --out outputs/analysis/cube_sort
         for s in 1000 1001 1002; do echo --policy D$d outputs/rollout_record/sort_d${d}_s$s; done; done)
 ```
 
-It prints the success rate per combination, how the other episodes ended, and for every policy whether the expectations hold.
+It stops if two policies did not run the same episodes. It prints the success rate per combination, how the other episodes ended,
+whether the rollouts are complete, and for every policy whether the expectations hold.
 
 ## Seeds and dataset splits
 
 | Use | Seeds | Start states |
 |---|---|---|
-| Training data | D1 101, D2 102, D3 103 | 180 attempts each; all saved episodes are used for training, none is held out |
+| Training data | 101 for D1, D2 and D3 | 180 attempts each, the same but for the combination; all saved episodes are used for training, none is held out |
 | Training | 1000, 1001, 1002 for every dataset | – |
 | Test | 42 | 180 simulated episodes, 20 of each combination, the same for all nine policies |
 | Tests of the code before the recordings | 9001, 9101, 9102 | 15 attempts, not used for any result |

@@ -5,6 +5,9 @@ check of the expectations and of the rule in cp_tools/CUBE_SORTING.md.
 A combination counts as recorded when the Goal Assignment check of the dataset's store finds enough episodes of it, so
 "recorded" is what the verification said before the training, not what the recording was meant to hold.
 
+All policies, also those of different datasets, must have run the same episodes: same number, positions, colors and light.
+Otherwise the script stops. It also says what is missing until the rollouts are those of the protocol.
+
 How an episode ended is read from the trace of cp_tools/rollout_record.py. A release is a step at which both fingers open
 after the cube was lifted; the first release above a platform decides, because a policy may pick the cube up again.
   success         the success term of the task held (status in the rollout log)
@@ -44,6 +47,7 @@ MODE_COLORS = ("#2a78d6", "#d9480f", "#f2a65a", "#8d6cab", "#5c5c5c", "#bdbdbd")
 LIFT = 0.03  # m above the table: three times the height of a platform
 OPEN = 0.03  # m, both fingers, as in the success term
 HALF_PLATFORM = 0.05  # m
+POLICIES, EPISODES = 3, 180  # per dataset and per policy, the protocol of CUBE_SORTING.md
 
 
 # ---- One episode ------------------------------------------------------------------
@@ -79,20 +83,44 @@ def ending(trace, color: int) -> dict:
     return {**result, "mode": "held" if height[-1] >= LIFT and not is_open[-1] else "dropped"}
 
 
-def load_policy(folder: Path) -> pd.DataFrame:
-    """One row per finished episode of a rollout folder (rollout.jsonl and ep_XXX.npz)."""
-    rows = []
+def load_policy(folder: Path) -> tuple[pd.DataFrame, dict[int, dict]]:
+    """One row per finished episode of a rollout folder (rollout.jsonl and ep_XXX.npz), and the start of each of them."""
+    rows, starts = [], {}
     for line in (folder / "rollout.jsonl").read_text().splitlines():
         record = json.loads(line)
         if record["type"] != "episode" or record["status"] == "aborted":
             continue
+        starts[record["episode"]] = record["factors"]
         color, slot = combination(record["factors"])
         with np.load(folder / f"ep_{record['episode']:03d}.npz") as trace:
             row = {"episode": record["episode"], "color": color, "slot": slot, "success": record["status"] == "succeeded", **ending(trace, color)}
         if row["success"]:
             row |= {"mode": "success", "chosen_slot": slot}
         rows.append(row)
-    return pd.DataFrame(rows).set_index("episode")
+    return pd.DataFrame(rows).set_index("episode"), starts
+
+
+def different_start(a: dict[int, dict], b: dict[int, dict], tolerance: float = 1e-3) -> str | None:
+    """Why two rollouts cannot be compared: the first difference in their episodes, positions (1 mm), colors or light (0.1 %), or None."""
+    if set(a) != set(b):
+        return f"episodes {sorted(set(a) ^ set(b))[:5]} are finished in one of them only"
+    for episode in sorted(a):
+        for factor in sorted(set(a[episode]) | set(b[episode])):
+            x, y = a[episode].get(factor, {}), b[episode].get(factor, {})
+            for name in sorted(set(x) | set(y)):
+                if name not in x or name not in y or not np.allclose(x[name], y[name], **{"rtol" if factor == "lighting" else "atol": tolerance, "atol" if factor == "lighting" else "rtol": 0}):
+                    return f"episode {episode}: {factor} of {name} is {x.get(name)} and {y.get(name)}"
+    return None
+
+
+def protocol_gaps(policies: dict[str, dict[str, pd.DataFrame]], datasets: tuple[str, ...] = ("D1", "D2", "D3")) -> list[str]:
+    """What is missing until the rollouts are those of the protocol: three policies per dataset, each with 20 finished episodes per combination."""
+    gaps = [f"{d} has {len(policies.get(d, {}))} of {POLICIES} policies" for d in datasets if len(policies.get(d, {})) != POLICIES]
+    for name, runs in ((n, r) for p in policies.values() for n, r in p.items()):
+        n = success_table(runs)[1]
+        if (n != EPISODES // 9).any():
+            gaps.append(f"{name} has {n.sum()} of {EPISODES} finished episodes, {n.min()} to {n.max()} per combination")
+    return gaps
 
 
 # ---- Policies and datasets ---------------------------------------------------------
@@ -293,15 +321,19 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"--policy without a --store: {', '.join(unknown)}")
     args.out.mkdir(parents=True, exist_ok=True)
 
-    results, counts, runs, minimum = {}, {}, {}, 0
+    results, counts, runs, loaded, starts, minimum = {}, {}, {}, {}, {}, 0
     datasets = [d for d in stores if any(d == p for p, _ in args.policy)]
     for d in datasets:
         counts[d], minimum = recorded_combinations(Path(stores[d]))
         recorded = counts[d] >= minimum
-        policies = {Path(folder).name: load_policy(Path(folder)) for name, folder in args.policy if name == d}
-        starts = [list(zip(p.index, p["color"], p["slot"])) for p in policies.values()]
-        if any(s != starts[0] for s in starts):
-            raise SystemExit(f"error: the policies of {d} were not evaluated on the same episodes")
+        policies = loaded[d] = {}
+        for folder in (Path(f) for dataset, f in args.policy if dataset == d):
+            if (name := folder.name) in starts:
+                raise SystemExit(f"error: two --policy folders are called {name}")
+            policies[name], starts[name] = load_policy(folder)
+            first = next(iter(starts))
+            if problem := different_start(starts[first], starts[name]):
+                raise SystemExit(f"error: {first} and {name} were not evaluated on the same episodes: {problem}")
         runs[d] = pd.concat(policies.values())
         wins, n = success_table(runs[d])
         results[d] = {
@@ -323,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  missing combinations, wrong platform: {wrong['wrong_platform_in_a_recorded_slot_of_the_color']} of {wrong['modes']['wrong platform']} "
                   "in a slot that the dataset has for this color")
 
+    gaps = protocol_gaps(loaded)
+    print("\nProtocol: " + ("complete, all policies ran the same 180 episodes" if not gaps else "NOT complete, the lines below are preliminary: " + "; ".join(gaps)))
     checks = expectations({d: list(results[d]["policies"].values()) for d in datasets})
     print("\nExpectations (every policy)")
     for row in checks:
@@ -339,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     if not any(row["holds"] for row in ranking):
         print("  no dataset is better than another")
 
-    (args.out / "summary.json").write_text(json.dumps({"datasets": results, "expectations": checks, "rule": ranking}, indent=1))
+    (args.out / "summary.json").write_text(json.dumps({"protocol_gaps": gaps, "datasets": results, "expectations": checks, "rule": ranking}, indent=1))
     plot_combinations(datasets, counts, minimum, runs, args.out / "combinations.png")
     plot_endings(datasets, results, args.out / "endings.png")
     plot_overview(datasets, counts, minimum, runs, results, args.out / "overview.png")

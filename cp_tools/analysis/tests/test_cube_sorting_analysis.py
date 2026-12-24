@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -129,7 +130,8 @@ class TestSummary(unittest.TestCase):
     def test_recorded_and_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             episodes = [(0, 0, 0), (1, 1, 1), (2, 2, None), (0, 1, 0), (0, 1, 2), (1, 0, 0)]
-            runs = cs.load_policy(write_rollout(Path(tmp) / "run", episodes))
+            runs, starts = cs.load_policy(write_rollout(Path(tmp) / "run", episodes))
+        self.assertEqual(list(starts), list(range(6)))
         result = cs.describe(runs, DIAGONAL)
         self.assertEqual([(result[k]["successes"], result[k]["runs"]) for k in ("all", "recorded", "missing")], [(3, 6), (2, 3), (1, 3)])
         self.assertEqual(result["recorded"]["modes"]["not grasped"], 1)
@@ -143,7 +145,7 @@ class TestSummary(unittest.TestCase):
             folder = write_rollout(Path(tmp) / "run", [(0, 0, 0), (1, 1, 1)])
             path = folder / "rollout.jsonl"
             path.write_text(path.read_text() + "\n" + json.dumps(record(2, 0, 0, "aborted")))
-            self.assertEqual(len(cs.load_policy(folder)), 2)
+            self.assertEqual([len(x) for x in cs.load_policy(folder)], [2, 2])
 
 
 class TestExpectations(unittest.TestCase):
@@ -172,6 +174,22 @@ class TestExpectations(unittest.TestCase):
         self.assertEqual(cs.chance(3, 3), 1 / 20)
 
 
+class TestProtocol(unittest.TestCase):
+    def test_complete(self):
+        runs = pd.DataFrame([{"color": e % 9 // 3, "slot": e % 9 % 3, "success": True} for e in range(180)])
+        policies = {d: {f"{d}_{i}": runs for i in range(3)} for d in ("D1", "D2", "D3")}
+        self.assertEqual(cs.protocol_gaps(policies), [])
+        policies["D2"] = {"D2_0": runs, "D2_1": runs.iloc[:-1]}
+        self.assertEqual(cs.protocol_gaps(policies), ["D2 has 2 of 3 policies", "D2_1 has 179 of 180 finished episodes, 19 to 20 per combination"])
+
+    def test_different_start(self):
+        start = {0: {"object_position": {"cube": [9.0, 6.4, 0.9]}, "lighting": {"rect_light": [5000.0, 4000.0]}}}
+        self.assertIsNone(cs.different_start(start, json.loads(json.dumps(start), object_hook=lambda d: {int(k) if k == "0" else k: v for k, v in d.items()})))
+        self.assertIn("lighting of rect_light", cs.different_start(start, {0: start[0] | {"lighting": {"rect_light": [5020.0, 4000.0]}}}))
+        self.assertIn("lighting of rect_light", cs.different_start(start, {0: {"object_position": start[0]["object_position"]}}))
+        self.assertIn("episodes [1]", cs.different_start(start, start | {1: start[0]}))
+
+
 class TestMain(unittest.TestCase):
     def run_tool(self, tmp, *args):
         out = io.StringIO()
@@ -195,6 +213,9 @@ class TestMain(unittest.TestCase):
             self.assertEqual([r["met"] for r in result["expectations"]], [True] * 4)
             self.assertEqual([(r["better"], r["than"]) for r in result["rule"] if r["holds"]], [("D3", "D1")])
             self.assertIn("D3 is better than D1 ([9, 9, 9] vs [3, 3, 3]; by chance 1 in 20)", text)
+            self.assertIn("Protocol: NOT complete", text)
+            self.assertEqual(result["protocol_gaps"][0], "D2 has 0 of 3 policies")
+            self.assertEqual(result["protocol_gaps"][1], "d1_0 has 9 of 180 finished episodes, 1 to 1 per combination")
             for figure in ("combinations.png", "endings.png", "overview.png"):
                 self.assertGreater((tmp / "out" / figure).stat().st_size, 5000)
 
@@ -205,7 +226,14 @@ class TestMain(unittest.TestCase):
             a, b = write_rollout(tmp / "a", [(0, 0, 0)]), write_rollout(tmp / "b", [(0, 1, 0)])
             with self.assertRaises(SystemExit) as error:
                 self.run_tool(tmp, "--store", "D1", store, "--policy", "D1", str(a), "--policy", "D1", str(b))
-            self.assertIn("not evaluated on the same episodes", str(error.exception))
+            self.assertIn("a and b were not evaluated on the same episodes: episode 0: object_position of green_platform", str(error.exception))
+            # the same combinations, but the cube of another dataset's policy starts 1 cm beside
+            other = write_rollout(tmp / "c", [(0, 0, 0)])
+            log = other / "rollout.jsonl"
+            log.write_text(log.read_text().replace(json.dumps([*START, TABLE]), json.dumps([START[0] + 0.01, START[1], TABLE])))
+            with self.assertRaises(SystemExit) as error:
+                self.run_tool(tmp, "--store", "D1", store, "--store", "D3", store, "--policy", "D1", str(a), "--policy", "D3", str(other))
+            self.assertIn("a and c were not evaluated on the same episodes: episode 0: object_position of cube", str(error.exception))
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 self.run_tool(tmp, "--store", "D1", store, "--policy", "D2", str(a))
 

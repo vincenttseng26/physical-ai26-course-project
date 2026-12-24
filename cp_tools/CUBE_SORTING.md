@@ -53,3 +53,161 @@ demands that an object has the same color in every episode, so for the cube it w
 
 Rule, as in the Entry Level: one dataset is better than another only if each of its three policies succeeds in more
 episodes than each of the other's. If two datasets were equally good, this would happen for a given one in 1 of 20 cases.
+
+## What was added
+
+| Path | Purpose |
+|---|---|
+| `packages/simulator/src/simulator/tasks/cube_sorting/` | The task: `cube_sorting_env_cfg.py` (scene, reset, success term, cameras) and `layout.py` (which combinations a reset draws, and the positions). Three gym ids that differ only in the combinations: `HCIS-CubeSortingD1-SingleArm-v0`, `HCIS-CubeSortingD2-SingleArm-v0`, `HCIS-CubeSorting-SingleArm-v0` (D3). |
+| `packages/simulator/src/simulator/datagen/state_machine/cube_sorting.py` | `CubeSortingStateMachine`: which object to grasp and where to put it. The phases are those of the last Cup Stacking controller. |
+| `eval/cube_sorting_eval.py` | The evaluation: all 9 combinations, equally often. |
+| `packages/data_verification/src/data_verification/axes/goal_assignment/` | The verification axis for this task: episodes per combination, and whether every episode ends at its goal. Guide: [Goal Assignment](../docs/goal_assignment.md); templates: `specs/cube_sorting/`. |
+| `my_specs/cube_sorting/*.ttl` | Our requirements for this task, one file per axis, with the reason for every value. |
+| `cp_tools/audit_cube_sorting.py` | Checks the recorded frames of every episode: solved, constant color, no standstill; and the number of combinations. |
+| `cp_tools/analysis/cube_sorting.py` | Success per combination, how the failed episodes ended, and the check of the expectations below. |
+| `tests/test_cube_sorting.py`, `tests/test_goal_assignment.py`, `cp_tools/analysis/tests/test_cube_sorting_analysis.py` | Tests, without the simulator. |
+
+## Setup
+
+As for the Entry Level: [cp_tools/README.md, Setup](README.md#setup) (`make install-gen`, `make install-sim`, and on an RTX
+50-series GPU the CUDA 12.8 build of PyTorch). Recording and evaluation need about 6 GB of GPU memory, training 5 GB.
+
+Two checks before the long runs:
+
+```bash
+uv run pytest tests/test_cube_sorting.py tests/test_goal_assignment.py cp_tools/analysis/tests/test_cube_sorting_analysis.py
+# simulator shell: 9 attempts, one of each combination, about 5 minutes; all 9 should end with "success"
+python scripts/datagen/generate.py --task HCIS-CubeSorting-SingleArm-v0 --num_envs 1 --num_demos 9 --seed 9001 \
+    --device cuda --enable_cameras --headless --step_hz 1000
+```
+
+## Reproduce
+
+Run everything from the repository root: steps 1 and 4 in the simulator shell (`make launch-sim`), the others in the general
+shell (`make launch-gen`), with `export HF_USER=<your account>` in both. To skip the recordings, download our datasets
+([Reproducibility checklist](#reproducibility-checklist)).
+
+### 1. Record (simulator shell)
+
+```bash
+record() {  # task, seed, dataset name
+    python scripts/datagen/generate.py --task "$1" --num_envs 1 --num_demos 180 --seed "$2" --device cuda --enable_cameras \
+        --headless --record --use_lerobot_recorder --lerobot_dataset_repo_id "${HF_USER}/$3" --step_hz 1000
+}
+record HCIS-CubeSortingD1-SingleArm-v0 101 cubesort_d1
+record HCIS-CubeSortingD2-SingleArm-v0 102 cubesort_d2
+record HCIS-CubeSorting-SingleArm-v0   103 cubesort_d3
+```
+
+`--num_demos` counts attempts; an attempt that fails is not saved. The combinations are drawn in shuffled blocks (3, 6 or 9
+attempts), so 180 attempts contain each combination equally often.
+
+### 2. Audit and verify (general shell)
+
+```bash
+for d in "d1 3" "d2 6" "d3 9"; do set -- $d
+    uv run python cp_tools/audit_cube_sorting.py "datasets/${HF_USER}/cubesort_$1" --combinations "$2" --episodes 180 --missing 6
+    uv run python scripts/store.py ingest --dataset "datasets/${HF_USER}/cubesort_$1"
+    uv run python scripts/store.py verify --store "stores/cubesort_$1" \
+        --spec my_specs/cube_sorting/{object_pose,image_augmentation,object_property,goal_assignment}.ttl
+done
+```
+
+The audit accepts up to 6 unsaved attempts. It must pass for all three datasets. The verification is not a gate here: D1 and D2
+are supposed to fail its last check, and are trained on all the same.
+
+### 3. Train (general shell)
+
+```bash
+export HF_LEROBOT_HOME="$PWD/datasets"
+for s in 1000 1001 1002; do for d in d1 d2 d3; do
+    uv run lerobot-train --policy.type=act --policy.device=cuda --policy.push_to_hub=false \
+        --dataset.repo_id="${HF_USER}/cubesort_$d" --dataset.root="datasets/${HF_USER}/cubesort_$d" \
+        --batch_size=8 --steps=100000 --save_freq=50000 --log_freq=200 --seed=$s \
+        --output_dir="outputs/train/act_sort_${d}_s$s" --job_name="act_sort_${d}_s$s"
+done; done
+```
+
+### 4. Evaluate (simulator shell)
+
+```bash
+export OMP_NUM_THREADS=4
+evaluate() {  # dataset, training seed
+    local out="outputs/rollout_record/sort_$1_s$2"
+    ROLLOUT_RECORD_DIR="$out" python cp_tools/rollout_record.py --task=eval/cube_sorting_eval.py --policy_type=lerobot-act \
+        --policy_checkpoint_path="outputs/train/act_sort_$1_s$2/checkpoints/100000/pretrained_model" \
+        --device=cuda --enable_cameras --headless --eval_rounds=180 --seed=42
+    cp "$(ls -t outputs/rollout/*.jsonl | head -1)" "$out/rollout.jsonl"   # the log of this rollout, next to its videos
+}
+for s in 1000 1001 1002; do for d in d1 d2 d3; do evaluate $d $s; done; done
+```
+
+Run one evaluation at a time: the last line of `evaluate` takes the newest log.
+
+### 5. Compare each policy with its training data (general shell)
+
+The store names a rollout after its log file, so every log needs its own name.
+
+```bash
+mkdir -p outputs/rollout_logs
+for d in d1 d2 d3; do
+    for s in 1000 1001 1002; do cp "outputs/rollout_record/sort_${d}_s$s/rollout.jsonl" "outputs/rollout_logs/sort_${d}_s$s.jsonl"; done
+    uv run python scripts/store.py compare --store "stores/cubesort_$d" \
+        --spec my_specs/cube_sorting/{object_pose,image_augmentation,object_property,goal_assignment}.ttl \
+        --rollout-log outputs/rollout_logs/sort_${d}_s{1000,1001,1002}.jsonl
+done
+```
+
+### 6. Tables and figures (general shell)
+
+```bash
+uv run python cp_tools/analysis/cube_sorting.py --out outputs/analysis/cube_sorting \
+    $(for d in 1 2 3; do echo --store D$d stores/cubesort_d$d
+        for s in 1000 1001 1002; do echo --policy D$d outputs/rollout_record/sort_d${d}_s$s; done; done)
+```
+
+It prints the success rate per combination, how the other episodes ended, and for every policy whether the expectations hold.
+
+## Seeds and dataset splits
+
+| Use | Seeds | Start states |
+|---|---|---|
+| Training data | D1 101, D2 102, D3 103 | 180 attempts each; all saved episodes are used for training, none is held out |
+| Training | 1000, 1001, 1002 for every dataset | – |
+| Test | 42 | 180 simulated episodes, 20 of each combination, the same for all nine policies |
+| Tests of the code before the recordings | 9001, 9101, 9102 | 15 attempts, not used for any result |
+
+There is no validation set, because nothing is selected on one: the settings are those of the Entry Level, and only the last
+checkpoint is evaluated. The test episodes are new start states, not recorded episodes. Those of the missing combinations
+(6 for D1, 3 for D2) test what a dataset does not contain, the others new positions and light.
+
+## Reproducibility checklist
+
+Three ways to check our results, from fast to complete:
+
+1. **Without a simulator (minutes).** Download the datasets, run step 2, and compare the output with ours.
+2. **One policy (estimate: 3 hours).** Download a checkpoint into `outputs/train/<name>/checkpoints/100000/pretrained_model` and run
+   step 4 for it.
+3. **Everything (estimate: a day and a half on one RTX 5080).** Steps 1 to 6.
+
+| Item | Value |
+|---|---|
+| Code | branch `cup-stacking` of [our fork](https://github.com/vincenttseng26/physical-ai26-course-project) |
+| Expectations and rule | written before any recording for these datasets: commits `6e1f31c` and `ea1e4f8`, see `git log -p cp_tools/CUBE_SORTING.md` |
+| Packages | `uv.lock` for the general environment, `make install-sim` for the simulator; Isaac Sim 5.1.0, Isaac Lab 0.54.3 (submodule at `4df6560e`), LeIsaac 0.4.0, LeRobot 0.4.4, PyTorch 2.7.0 (CUDA 12.8), Python 3.11 |
+| Machine | Ubuntu 24.04, NVIDIA driver 580.126, RTX 5080 with 16 GB; 1 training and 1 simulator fit side by side |
+| Disk space | about 16 GB for the datasets, checkpoints and videos |
+| Seeds | [Seeds and dataset splits](#seeds-and-dataset-splits) |
+| Settings | complete in the commands above; everything else is the default of LeRobot 0.4.4, and `train_config.json` in every checkpoint lists all values |
+| Evaluation | `eval/cube_sorting_eval.py`; one environment, 180 episodes, last checkpoint only |
+| Reported runs | all nine policies will be reported, whatever they show |
+| Uncertainty | 95 % Wilson interval over the episodes of one policy; the chance in the training shows in the three policies of a dataset, and the rule above compares datasets |
+
+What a repetition should give:
+
+- The same in every run: the start of recording attempt *i* and of evaluation episode *i* (combination, positions, light). They
+  follow from the seed and *i* alone.
+- Not the same pixel for pixel: the images. The renderer adds noise, and the number of environments changes the brightness, so
+  recordings and evaluations use one environment.
+- Not the same number: the success rate. On Cup Stacking, policies trained on the same data with another seed differed by up to
+  46 points. Compare the pattern over the combinations and all three policies of a dataset, not single percentages.

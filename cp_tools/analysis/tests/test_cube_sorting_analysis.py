@@ -21,7 +21,7 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import cube_sorting as cs  # noqa: E402
-from data_verification import ingest_dataset, verify_store  # noqa: E402
+from data_verification import ingest_dataset, open_store, verify_store  # noqa: E402
 
 SPEC = Path(__file__).resolve().parents[3] / "my_specs" / "cube_sorting" / "goal_assignment.ttl"
 RGB = {"red": (0.80, 0.03, 0.03), "green": (0.03, 0.45, 0.06), "blue": (0.03, 0.10, 0.80)}
@@ -278,6 +278,11 @@ class TestMain(unittest.TestCase):
             with self.assertRaises(SystemExit) as error:
                 self.run_tool(tmp, "--store", "D1", store, "--store", "D3", store, "--policy", "D1", str(a), "--policy", "D3", str(other))
             self.assertIn("a and c were not evaluated on the same episodes: episode 0: object_position of cube", str(error.exception))
+            # a store keeps only the specs of its last verify
+            verify_store(open_store(store), [SPEC.with_name("relative_position.ttl")])
+            with self.assertRaises(SystemExit) as error:
+                self.run_tool(tmp, "--store", "D1", store, "--policy", "D1", str(a))
+            self.assertIn("has no goal_assignment spec", str(error.exception))
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 self.run_tool(tmp, "--store", "D1", store, "--policy", "D2", str(a))
 

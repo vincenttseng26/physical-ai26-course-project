@@ -152,7 +152,10 @@ def recorded_combinations(store_path: Path, spec: str = "goal_assignment") -> tu
     from data_verification import open_store
     from data_verification.verify import check_spec
 
-    report, _ = check_spec(open_store(store_path), spec)
+    store = open_store(store_path)
+    if spec not in store.spec_names():
+        raise SystemExit(f"error: {store_path} has no {spec} spec; run store.py verify with all specs of my_specs/cube_sorting in one call")
+    report, _ = check_spec(store, spec)
     if report.errors:
         raise SystemExit(f"error: {store_path}: {'; '.join(report.errors)}")
     (table,) = report.axes[0].coverage

@@ -28,7 +28,7 @@ or 20 episodes.
 | Cube | 4.5 cm, start position ±9 cm (x) and ±4.5 cm (y) in recordings, ±8 and ±4 cm in the evaluation |
 | Platforms | 10 cm x 10 cm x 1 cm, 17 cm apart, each moved by up to ±1.2 cm (evaluation ±1.0 cm) |
 | Light | as in Cup Stacking: 2300-8200 and 2900-6600 K (evaluation 2500-8000 and 3000-6500 K) |
-| Cameras | wrist as before; the front camera now looks down from beside the arm. In the old view the platforms lie behind each other and are only about 8 pixels high, and a cube on one of them hides up to half of the next |
+| Cameras | wrist as before; the front camera now looks down from beside the arm. In the old view the platforms lie behind each other and are only 8 to 13 pixels high, and a cube on one of them hides up to half of the next |
 
 ## Protocol
 
@@ -83,13 +83,17 @@ These additions were made before the recordings. The expectations and the rule a
 
 ### What follows from the results
 
-Decided beforehand, so that the next step is not chosen to improve a number. A further run is reported as a follow-up.
+Decided beforehand, so that the next step is not chosen to improve a number. The rows are checked from top to bottom, and the first
+one that applies counts. A further run is reported as a follow-up.
 
 | Result | Next step |
 |---|---|
-| As expected: D3 at 80 % or more, D2 fails on its missing combinations | Record what the verification asks for: 48 attempts, 16 of each missing combination (`HCIS-CubeSortingD2Missing-SingleArm-v0`, seed 104), and merge them with D2. Verify, train three times, evaluate. Does the extended D2 solve the 3 combinations better than D2, by the rule? |
-| D3 below 80 % | The complete dataset is not enough. Record 180 more attempts of all 9 combinations (seed 105), merge them with D3, train three times, evaluate |
-| D1 or D2 also solves its missing combinations | No new data. The gap that the verification reports did not matter for this task, and we report that |
+| Expectation 3 is not met: at least one policy of D3 is below 80 % | The complete dataset is not enough. Record 180 more attempts of all 9 combinations (seed 105), merge them with D3, train three times, evaluate |
+| Every policy of D2 is less than 20 points worse on its missing combinations than on its recorded ones | No new data. The gap that the verification reports did not matter for this task, and we report that. The steps from D1 to D2 to D3 then show how coverage and success change |
+| Everything else; as expected, the expectations 2 and 3 are met | Record what the verification asks for: 48 attempts, 16 of each missing combination (`HCIS-CubeSortingD2Missing-SingleArm-v0`, seed 104), and merge them with D2. Verify, train three times, evaluate. Does the extended D2 solve the 3 combinations better than D2, by the rule? |
+
+D1, D2 and D3 are steps of increasing coverage at constant size: each fills combinations that the check reports as missing in the
+one before. They were planned together, not one after the other.
 
 ## What was added
 
@@ -153,10 +157,11 @@ for d in "d1 3" "d2 6" "d3 9"; do set -- $d
     uv run python cp_tools/audit_cube_sorting.py "datasets/${HF_USER}/cubesort_$1" --combinations "$2" --episodes 180 --missing 6
     uv run python scripts/store.py ingest --dataset "datasets/${HF_USER}/cubesort_$1"
     uv run python scripts/store.py verify --store "stores/cubesort_$1" \
-        --spec my_specs/cube_sorting/{object_pose,image_augmentation,object_property,goal_assignment}.ttl
-    uv run python scripts/store.py verify --store "stores/cubesort_$1" --spec my_specs/cube_sorting/relative_position.ttl
+        --spec my_specs/cube_sorting/{object_pose,image_augmentation,object_property,goal_assignment,relative_position}.ttl
 done
 ```
+
+Give all five specs in one call: a store keeps only the specs of its last `verify`, and step 6 needs Goal Assignment.
 
 The audit must pass for all three datasets. It rejects a dataset with a single misplaced cube or a cube that changes its color. It
 accepts up to 6 episodes that were not saved or in which the arm stands still for more than 0.75 s, both together. (Until 2026-12-24,

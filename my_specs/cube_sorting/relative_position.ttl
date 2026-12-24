@@ -19,9 +19,8 @@
 # - minEpisodesPerCell: 15, as for the combinations. 180 random arrangements
 #   give 30 episodes in the outer and 60 in the inner cells.
 #
-# Verify a dataset with it:
-#
-#   uv run python scripts/store.py verify --store stores/<repo_name> --spec my_specs/cube_sorting/relative_position.ttl
+# Verify it together with the other specs of this folder (cp_tools/CUBE_SORTING.md,
+# step 2): a store keeps only the specs of its last verify.
 #
 # Guide: docs/relative_position.md
 #

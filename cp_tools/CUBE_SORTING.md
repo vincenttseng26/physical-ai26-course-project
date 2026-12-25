@@ -140,17 +140,25 @@ The remaining trainings and evaluations are running; the expectations are judged
 | Policy | Recorded combinations | Missing combinations | All |
 |---|---|---|---|
 | D1, seed 1000 | 57/60 = 95 % | 0/120 = 0 % | 57/180 = 32 % |
+| D2, seed 1000 | 118/120 = 98 % | 3/60 = 5 % | 121/180 = 67 % |
 
 **D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
 combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
 was let go too early on the way there and lies on the table, 7 to 11 cm from the center of that platform.
 
-What `store.py compare` says about these 180 episodes:
+**D2, seed 1000.** With two recorded slots per color, the policy picks the right one of the two: 118 of 120 cubes land on their platform,
+where a policy that ignores the platforms would reach half. In the third slot it still fails. Of the 57 failures, 45 end on a wrong
+platform, 11 cubes lie on the table between the two recorded slots of their color, and 1 lies on its platform but too far from the
+center. All 3 successes are blue cubes with the blue platform in the middle, between the two slots that D2 has for blue.
 
-| Spec | Episodes that the dataset covers | Success, covered | Success, not covered |
-|---|---|---|---|
-| Object Poses, Image Augmentations, Object Properties | 180 of 180, each | 57/180 | – |
-| **Goal Assignment** | 60 of 180 | **57/60** | **0/120** |
+What `store.py compare` says about these episodes, 180 for each policy:
+
+| Spec | Policy | Episodes that the dataset covers | Success, covered | Success, not covered |
+|---|---|---|---|---|
+| Object Poses, Image Augmentations, Object Properties (each) | D1, seed 1000 | 180 of 180 | 57/180 | – |
+| | D2, seed 1000 | 180 of 180 | 121/180 | – |
+| **Goal Assignment** | D1, seed 1000 | 60 of 180 | **57/60** | **0/120** |
+| | D2, seed 1000 | 120 of 180 | **118/120** | **3/60** |
 
 ## What was added
 

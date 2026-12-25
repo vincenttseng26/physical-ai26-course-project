@@ -143,7 +143,7 @@ The remaining trainings and evaluations are running; the expectations are judged
 
 **D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
 combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
-lies on the table 7 to 11 cm short of that platform.
+was let go too early on the way there and lies on the table, 7 to 11 cm from the center of that platform.
 
 What `store.py compare` says about these 180 episodes:
 

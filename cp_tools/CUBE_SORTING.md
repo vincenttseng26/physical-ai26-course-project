@@ -134,7 +134,23 @@ intended, because the recording goes a little beyond it. These episodes do not c
 
 ### Policies
 
-The trainings and evaluations are running. All nine policies are reported here when they are finished.
+The remaining trainings and evaluations are running; the expectations are judged when all nine policies are finished. Finished so far
+(180 episodes each, seed 42):
+
+| Policy | Recorded combinations | Missing combinations | All |
+|---|---|---|---|
+| D1, seed 1000 | 57/60 = 95 % | 0/120 = 0 % | 57/180 = 32 % |
+
+**D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
+combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
+lies on the table 7 to 11 cm short of that platform.
+
+What `store.py compare` says about these 180 episodes:
+
+| Spec | Episodes that the dataset covers | Success, covered | Success, not covered |
+|---|---|---|---|
+| Object Poses, Image Augmentations, Object Properties | 180 of 180, each | 57/180 | – |
+| **Goal Assignment** | 60 of 180 | **57/60** | **0/120** |
 
 ## What was added
 

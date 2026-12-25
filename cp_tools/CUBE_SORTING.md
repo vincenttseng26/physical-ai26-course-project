@@ -134,7 +134,8 @@ intended, because the recording goes a little beyond it. These episodes do not c
 
 ### Policies
 
-The remaining trainings and evaluations are running; the expectations are judged when all nine policies are finished. Finished so far
+All nine trainings are finished. Their losses do not tell the datasets apart: the mean over the last 10,000 steps is 0.033 to 0.034 for every
+one of them. The remaining evaluations are running; the expectations are judged when all nine policies are evaluated. Finished so far
 (180 episodes each, seed 42):
 
 | Policy | Recorded combinations | Missing combinations | All |
@@ -142,6 +143,7 @@ The remaining trainings and evaluations are running; the expectations are judged
 | D1, seed 1000 | 57/60 = 95 % | 0/120 = 0 % | 57/180 = 32 % |
 | D1, seed 1001 | 58/60 = 97 % | 0/120 = 0 % | 58/180 = 32 % |
 | D2, seed 1000 | 118/120 = 98 % | 3/60 = 5 % | 121/180 = 67 % |
+| D2, seed 1001 | 111/120 = 93 % | 1/60 = 2 % | 112/180 = 62 % |
 | D3, seed 1000 | 162/180 = 90 % | – | 162/180 = 90 % |
 
 **D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
@@ -153,6 +155,9 @@ Seed 1001 does the same: 119 of the 120 failures there end on a wrong platform, 
 where a policy that ignores the platforms would reach half. In the third slot it still fails. Of the 57 failures, 45 end on a wrong
 platform, 11 cubes lie on the table between the two recorded slots of their color, and 1 lies on its platform but too far from the
 center. All 3 successes are blue cubes with the blue platform in the middle, between the two slots that D2 has for blue.
+Seed 1001 does the same, a little less precisely. On the recorded combinations 111 of 120 succeed; of the other 9, 4 end on the wrong one of the two
+slots, 4 cubes lie on the table, and 1 was not grasped. In the third slot 53 of the 59 failures end on a wrong platform and 6 cubes lie on the
+table; the only success is again a blue cube with its platform in the middle.
 
 **D3, seed 1000.** With all combinations recorded, the policy succeeds in every one of them, 16 to 20 times out of 20. On the 6
 combinations that D1 lacks it succeeds in 107 of 120 episodes (D1: 0), on the 3 that D2 lacks in 53 of 60 (D2: 3). What
@@ -166,10 +171,12 @@ What `store.py compare` says about these episodes, 180 for each policy:
 | Object Poses, Image Augmentations, Object Properties (each) | D1, seed 1000 | 180 of 180 | 57/180 | – |
 | | D1, seed 1001 | 180 of 180 | 58/180 | – |
 | | D2, seed 1000 | 180 of 180 | 121/180 | – |
+| | D2, seed 1001 | 180 of 180 | 112/180 | – |
 | | D3, seed 1000 | 180 of 180 | 162/180 | – |
 | **Goal Assignment** | D1, seed 1000 | 60 of 180 | **57/60** | **0/120** |
 | | D1, seed 1001 | 60 of 180 | **58/60** | **0/120** |
 | | D2, seed 1000 | 120 of 180 | **118/120** | **3/60** |
+| | D2, seed 1001 | 120 of 180 | **111/120** | **1/60** |
 | | D3, seed 1000 | 180 of 180 | **162/180** | – |
 
 ## What was added
@@ -305,7 +312,7 @@ Stills of one episode (start, cube lifted, cube released above a platform, end),
 
 ```bash
 uv run python cp_tools/analysis/rollout_frames.py outputs/rollout_record/sort_d1_s1000 1 --out outputs/analysis/cube_sorting/stills
-uv run python cp_tools/analysis/plot_train_loss.py <the nine training logs> --labels D1 D1 D1 D2 D2 D2 D3 D3 D3 --logy --out outputs/analysis/cube_sorting/loss.png
+uv run python cp_tools/analysis/plot_train_loss.py <the nine training logs> --labels D1 D1 D1 D2 D2 D2 D3 D3 D3 --logy --smooth 5 --title "" --size 2.9 1.75 --out outputs/analysis/cube_sorting/loss.png
 ```
 
 ## Seeds and dataset splits

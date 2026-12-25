@@ -146,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     ax.set_xlabel("training step")
     ax.set_ylabel("loss" if small else "loss (mean over log interval)")
+    if small:  # "80000" and "100000" would touch
+        ax.xaxis.set_major_formatter(lambda x, _: f"{x / 1000:g}k" if x else "0")
     if args.logy:
         ax.set_yscale("log")
     ax.set_title(args.title, fontsize=10)

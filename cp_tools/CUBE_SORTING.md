@@ -141,6 +141,7 @@ The remaining trainings and evaluations are running; the expectations are judged
 |---|---|---|---|
 | D1, seed 1000 | 57/60 = 95 % | 0/120 = 0 % | 57/180 = 32 % |
 | D2, seed 1000 | 118/120 = 98 % | 3/60 = 5 % | 121/180 = 67 % |
+| D3, seed 1000 | 162/180 = 90 % | – | 162/180 = 90 % |
 
 **D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
 combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
@@ -151,14 +152,21 @@ where a policy that ignores the platforms would reach half. In the third slot it
 platform, 11 cubes lie on the table between the two recorded slots of their color, and 1 lies on its platform but too far from the
 center. All 3 successes are blue cubes with the blue platform in the middle, between the two slots that D2 has for blue.
 
+**D3, seed 1000.** With all combinations recorded, the policy succeeds in every one of them, 16 to 20 times out of 20. On the 6
+combinations that D1 lacks it succeeds in 107 of 120 episodes (D1: 0), on the 3 that D2 lacks in 53 of 60 (D2: 3). What
+remains are mostly wrong choices: 15 of the 18 failures end on a wrong platform, 14 of these on the middle one, whatever its
+color; 3 cubes lie on the table. On the combinations that D2 also has, with 30 instead of 20 recordings each, D2 is ahead (118 against 109 of 120).
+
 What `store.py compare` says about these episodes, 180 for each policy:
 
 | Spec | Policy | Episodes that the dataset covers | Success, covered | Success, not covered |
 |---|---|---|---|---|
 | Object Poses, Image Augmentations, Object Properties (each) | D1, seed 1000 | 180 of 180 | 57/180 | – |
 | | D2, seed 1000 | 180 of 180 | 121/180 | – |
+| | D3, seed 1000 | 180 of 180 | 162/180 | – |
 | **Goal Assignment** | D1, seed 1000 | 60 of 180 | **57/60** | **0/120** |
 | | D2, seed 1000 | 120 of 180 | **118/120** | **3/60** |
+| | D3, seed 1000 | 180 of 180 | **162/180** | – |
 
 ## What was added
 

@@ -73,6 +73,12 @@ def arrangement(positions: dict) -> tuple[int, ...]:
     return tuple(int(s) for s in np.argsort(np.argsort([float(positions[f"{c}_platform"][0]) for c in COLORS])))
 
 
+def cube_height(trace) -> np.ndarray:
+    """Height of the cube above its start; the hand is still far away in the first 0.5 s."""
+    height = np.asarray(trace["cube"], dtype=float)[:, 2]
+    return height - float(np.median(height[:30]))
+
+
 def ending(trace, color: int) -> dict:
     """How an episode without success ended, and the slot of the platform the cube was released above or lies on."""
     cube, hand, fingers = (np.asarray(trace[k], dtype=float) for k in ("cube", "hand", "joint_pos"))
@@ -83,7 +89,7 @@ def ending(trace, color: int) -> dict:
         "mode": "not grasped", "chosen_slot": None, "release_step": None,
         "grasp_error_cm": None if first_close is None else 100 * float(np.linalg.norm(hand[first_close, :2] - cube[first_close, :2])),
     }
-    height = cube[:, 2] - float(np.median(cube[:30, 2]))  # the hand is still far away in the first 0.5 s
+    height = cube_height(trace)
     if not (height >= LIFT).any():
         return result
     is_open = fingers[:, 7:9].min(axis=1) >= OPEN

@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Cut still images of one rollout episode out of the recording written by cp_tools/rollout_record.py.
 
-By default the four moments are found from the trace of the episode:
+By default the four moments are found from the trace of the episode. Cup Stacking:
   reach      hand first above the blue cup (within 3 cm horizontally), gripper still open
   grasp      blue cup first 1 cm off the table
   transport  lifted cup first at half of its starting distance to the pink cup
   place      last recorded frame
+Cube Sorting:
+  start      first recorded frame
+  lifted     cube first 3 cm above the table
+  released   the gripper first opens above a platform, the moment that decides in cube_sorting.py
+  end        last recorded frame
 A moment that never happens (failed episode) is reported and skipped. --steps picks control steps by hand; it is needed for
-other tasks than Cup Stacking.
+other tasks.
 
 Usage:
   python -I rollout_frames.py outputs/rollout_record/act_it1 12 --out out/ [--camera front|wrist|both]
@@ -23,6 +28,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I leaves this folder out
+
 FRAME_STRIDE = 2  # rollout_record.py writes one video frame every 2 control steps, starting at step 0
 REACH_XY = 0.03
 OFF_TABLE = 0.01
@@ -36,6 +43,15 @@ def first(mask: np.ndarray) -> int | None:
 
 def moments(trace) -> dict[str, int | None]:
     """Control step of each named moment, or None if it does not happen."""
+    if "cube" in trace:
+        from cube_sorting import LIFT as CUBE_LIFT, cube_height, ending
+
+        return {
+            "start": 0,
+            "lifted": first(cube_height(trace) >= CUBE_LIFT),
+            "released": ending(trace, 0)["release_step"],  # does not depend on the color
+            "end": len(trace["cube"]) - 1,
+        }
     blue, pink, hand = (np.asarray(trace[k], dtype=float) for k in ("blue_cup", "pink_cup", "hand"))
     is_open = np.asarray(trace["action"])[:, 7] >= 0
     height = blue[:, 2] - blue[:SETTLED, 2].min()
@@ -84,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     video = args.traces / f"{stem}.mp4"
     with np.load(args.traces / f"{stem}.npz") as data:
         trace = {k: data[k] for k in data.files}
-    if not args.steps and "blue_cup" not in trace:
-        ap.error("the named moments are those of Cup Stacking; give --steps")
+    if not args.steps and "blue_cup" not in trace and "cube" not in trace:
+        ap.error("the named moments are those of Cup Stacking and Cube Sorting; give --steps")
     wanted = {f"step{s:04d}": s for s in args.steps} if args.steps else moments(trace)
     size, frames = video_info(video)
     args.out.mkdir(parents=True, exist_ok=True)

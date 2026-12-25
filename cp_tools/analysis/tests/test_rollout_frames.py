@@ -68,6 +68,26 @@ class TestRolloutFrames(unittest.TestCase):
         m = rf.moments(make(lift=False))
         self.assertEqual((m["reach"], m["grasp"], m["transport"], m["place"]), (50, None, None, 199))
 
+    def test_cube_sorting(self):
+        def cube(*path):
+            position = np.zeros((200, 3))
+            is_open = np.ones(200, bool)
+            for (start, x, height, opened), end in zip(path, [*(p[0] for p in path[1:]), 200]):
+                position[start:end], is_open[start:end] = (x, 6.6, TABLE + height), opened
+            fingers = np.where(is_open, 0.04, 0.02)[:, None].repeat(9, axis=1)
+            platforms = {f"{c}_platform": np.tile([x, 6.6, 0.88], (200, 1)) for c, x in (("red", 8.83), ("green", 9.0), ("blue", 9.17))}
+            return {"cube": position, "hand": position, "joint_pos": fingers, "action": np.where(is_open, 1.0, -1.0)[:, None].repeat(8, axis=1)} | platforms
+
+        carried = (0, 9.1, 0, True), (50, 9.1, 0, False), (60, 9.1, 0.12, False)
+        self.assertEqual(rf.moments(cube(*carried, (120, 8.83, 0.01, False), (130, 8.83, 0.01, True))), {"start": 0, "lifted": 60, "released": 130, "end": 199})
+        self.assertEqual(rf.moments(cube(*carried)), {"start": 0, "lifted": 60, "released": None, "end": 199})
+        self.assertEqual(rf.moments(cube((0, 9.1, 0, True))), {"start": 0, "lifted": None, "released": None, "end": 199})
+        with tempfile.TemporaryDirectory() as tmp:  # as a command: python -I does not search the folder of the script
+            np.savez(Path(tmp) / "ep_000.npz", terminated=False, truncated=True, **cube(*carried))
+            write_video(Path(tmp) / "ep_000.mp4", 100)
+            subprocess.run([sys.executable, "-I", rf.__file__, tmp, "0", "--out", tmp], check=True, stdout=subprocess.DEVNULL)
+            self.assertEqual(sorted(p.name for p in Path(tmp).glob("*.png")), [f"ep_000_{m}.png" for m in ("end", "lifted", "start")])
+
     def run_main(self, folder: Path, *extra: str, frames: int = 100, **flags) -> str:
         np.savez_compressed(folder / "ep_003.npz", **(make() | flags))
         write_video(folder / "ep_003.mp4", frames)

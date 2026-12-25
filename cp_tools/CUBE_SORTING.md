@@ -265,6 +265,13 @@ It stops if two policies did not run the same episodes. It prints the success ra
 episodes ended, whether the rollouts are complete, for every policy whether the expectations hold, and the comparisons of
 [Analysis](#analysis-added-on-2026-12-24-after-a-review-of-the-plan). `summary.json` has the successes of every policy in every combination.
 
+Stills of one episode (start, cube lifted, cube released above a platform, end), and the training losses:
+
+```bash
+uv run python cp_tools/analysis/rollout_frames.py outputs/rollout_record/sort_d1_s1000 1 --out outputs/analysis/cube_sorting/stills
+uv run python cp_tools/analysis/plot_train_loss.py <the nine training logs> --labels D1 D1 D1 D2 D2 D2 D3 D3 D3 --logy --out outputs/analysis/cube_sorting/loss.png
+```
+
 ## Seeds and dataset splits
 
 | Use | Seeds | Start states |

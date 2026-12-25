@@ -140,12 +140,14 @@ The remaining trainings and evaluations are running; the expectations are judged
 | Policy | Recorded combinations | Missing combinations | All |
 |---|---|---|---|
 | D1, seed 1000 | 57/60 = 95 % | 0/120 = 0 % | 57/180 = 32 % |
+| D1, seed 1001 | 58/60 = 97 % | 0/120 = 0 % | 58/180 = 32 % |
 | D2, seed 1000 | 118/120 = 98 % | 3/60 = 5 % | 121/180 = 67 % |
 | D3, seed 1000 | 162/180 = 90 % | – | 162/180 = 90 % |
 
 **D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
 combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
 was let go too early on the way there and lies on the table, 7 to 11 cm from the center of that platform.
+Seed 1001 does the same: 119 of the 120 failures there end on a wrong platform, all of them in the slot of the color, and 1 cube lies on the table.
 
 **D2, seed 1000.** With two recorded slots per color, the policy picks the right one of the two: 118 of 120 cubes land on their platform,
 where a policy that ignores the platforms would reach half. In the third slot it still fails. Of the 57 failures, 45 end on a wrong
@@ -162,9 +164,11 @@ What `store.py compare` says about these episodes, 180 for each policy:
 | Spec | Policy | Episodes that the dataset covers | Success, covered | Success, not covered |
 |---|---|---|---|---|
 | Object Poses, Image Augmentations, Object Properties (each) | D1, seed 1000 | 180 of 180 | 57/180 | – |
+| | D1, seed 1001 | 180 of 180 | 58/180 | – |
 | | D2, seed 1000 | 180 of 180 | 121/180 | – |
 | | D3, seed 1000 | 180 of 180 | 162/180 | – |
 | **Goal Assignment** | D1, seed 1000 | 60 of 180 | **57/60** | **0/120** |
+| | D1, seed 1001 | 60 of 180 | **58/60** | **0/120** |
 | | D2, seed 1000 | 120 of 180 | **118/120** | **3/60** |
 | | D3, seed 1000 | 180 of 180 | **162/180** | – |
 

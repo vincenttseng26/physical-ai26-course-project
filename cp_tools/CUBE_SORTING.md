@@ -145,6 +145,7 @@ one of them. The remaining evaluations are running; the expectations are judged 
 | D2, seed 1000 | 118/120 = 98 % | 3/60 = 5 % | 121/180 = 67 % |
 | D2, seed 1001 | 111/120 = 93 % | 1/60 = 2 % | 112/180 = 62 % |
 | D3, seed 1000 | 162/180 = 90 % | – | 162/180 = 90 % |
+| D3, seed 1001 | 159/180 = 88 % | – | 159/180 = 88 % |
 
 **D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
 combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
@@ -163,6 +164,8 @@ table; the only success is again a blue cube with its platform in the middle.
 combinations that D1 lacks it succeeds in 107 of 120 episodes (D1: 0), on the 3 that D2 lacks in 53 of 60 (D2: 3). What
 remains are mostly wrong choices: 15 of the 18 failures end on a wrong platform, 14 of these on the middle one, whatever its
 color; 3 cubes lie on the table. On the combinations that D2 also has, with 30 instead of 20 recordings each, D2 is ahead (118 against 109 of 120).
+Seed 1001 is close to it: every combination 14 to 20 times out of 20, 107 of 120 where D1 has nothing, 52 of 60 where D2 has nothing. Of its
+21 failures, 17 end on a wrong platform (13 of these on the middle one), 3 cubes lie on the table, and 1 lies on its platform but too far from the center.
 
 What `store.py compare` says about these episodes, 180 for each policy:
 
@@ -173,11 +176,13 @@ What `store.py compare` says about these episodes, 180 for each policy:
 | | D2, seed 1000 | 180 of 180 | 121/180 | – |
 | | D2, seed 1001 | 180 of 180 | 112/180 | – |
 | | D3, seed 1000 | 180 of 180 | 162/180 | – |
+| | D3, seed 1001 | 180 of 180 | 159/180 | – |
 | **Goal Assignment** | D1, seed 1000 | 60 of 180 | **57/60** | **0/120** |
 | | D1, seed 1001 | 60 of 180 | **58/60** | **0/120** |
 | | D2, seed 1000 | 120 of 180 | **118/120** | **3/60** |
 | | D2, seed 1001 | 120 of 180 | **111/120** | **1/60** |
 | | D3, seed 1000 | 180 of 180 | **162/180** | – |
+| | D3, seed 1001 | 180 of 180 | **159/180** | – |
 
 ## What was added
 

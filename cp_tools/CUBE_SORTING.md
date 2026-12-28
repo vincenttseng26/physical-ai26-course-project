@@ -134,55 +134,69 @@ intended, because the recording goes a little beyond it. These episodes do not c
 
 ### Policies
 
-All nine trainings are finished. Their losses do not tell the datasets apart: the mean over the last 10,000 steps is 0.033 to 0.034 for every
-one of them. The remaining evaluations are running; the expectations are judged when all nine policies are evaluated. Finished so far
-(180 episodes each, seed 42):
+Nine policies, 180 episodes each, seed 42 (evaluated on 2026-12-25 and 26). Every evaluation ran the same episodes with the same code.
 
 | Policy | Recorded combinations | Missing combinations | All |
 |---|---|---|---|
 | D1, seed 1000 | 57/60 = 95 % | 0/120 = 0 % | 57/180 = 32 % |
 | D1, seed 1001 | 58/60 = 97 % | 0/120 = 0 % | 58/180 = 32 % |
+| D1, seed 1002 | 56/60 = 93 % | 0/120 = 0 % | 56/180 = 31 % |
 | D2, seed 1000 | 118/120 = 98 % | 3/60 = 5 % | 121/180 = 67 % |
 | D2, seed 1001 | 111/120 = 93 % | 1/60 = 2 % | 112/180 = 62 % |
+| D2, seed 1002 | 116/120 = 97 % | 5/60 = 8 % | 121/180 = 67 % |
 | D3, seed 1000 | 162/180 = 90 % | – | 162/180 = 90 % |
 | D3, seed 1001 | 159/180 = 88 % | – | 159/180 = 88 % |
+| D3, seed 1002 | 172/180 = 96 % | – | 172/180 = 96 % |
 
-**D1, seed 1000.** The policy puts the cube where its color went in D1 and does not follow the platform. Of the 120 failures on missing
-combinations, 112 end on a wrong platform, and 111 of these on the one in the slot that D1 has for that color. In the other 8, the cube
-was let go too early on the way there and lies on the table, 7 to 11 cm from the center of that platform.
-Seed 1001 does the same: 119 of the 120 failures there end on a wrong platform, all of them in the slot of the color, and 1 cube lies on the table.
+**Expectations.** All of them are met, by every policy: (1) D1 reaches 93 to 97 % on its recorded and 0 % on its missing combinations, where
+93 to 99 % of the failures end on a wrong platform; (2) D2 is 88 to 93 points worse on its missing than on its recorded combinations; (3) D3
+reaches 88 to 96 %; (4) is the result of the verification above.
 
-**D2, seed 1000.** With two recorded slots per color, the policy picks the right one of the two: 118 of 120 cubes land on their platform,
-where a policy that ignores the platforms would reach half. In the third slot it still fails. Of the 57 failures, 45 end on a wrong
-platform, 11 cubes lie on the table between the two recorded slots of their color, and 1 lies on its platform but too far from the
-center. All 3 successes are blue cubes with the blue platform in the middle, between the two slots that D2 has for blue.
-Seed 1001 does the same, a little less precisely. On the recorded combinations 111 of 120 succeed; of the other 9, 4 end on the wrong one of the two
-slots, 4 cubes lie on the table, and 1 was not grasped. In the third slot 53 of the 59 failures end on a wrong platform and 6 cubes lie on the
-table; the only success is again a blue cube with its platform in the middle.
+**Rule.** D3 is better than D2, D2 is better than D1, and D3 is better than D1: each policy of one dataset beats each of the other's.
 
-**D3, seed 1000.** With all combinations recorded, the policy succeeds in every one of them, 16 to 20 times out of 20. On the 6
-combinations that D1 lacks it succeeds in 107 of 120 episodes (D1: 0), on the 3 that D2 lacks in 53 of 60 (D2: 3). What
-remains are mostly wrong choices: 15 of the 18 failures end on a wrong platform, 14 of these on the middle one, whatever its
-color; 3 cubes lie on the table. On the combinations that D2 also has, with 30 instead of 20 recordings each, D2 is ahead (118 against 109 of 120).
-Seed 1001 is close to it: every combination 14 to 20 times out of 20, 107 of 120 where D1 has nothing, 52 of 60 where D2 has nothing. Of its
-21 failures, 17 end on a wrong platform (13 of these on the middle one), 3 cubes lie on the table, and 1 lies on its platform but too far from the center.
+How the episodes ended, three policies together:
 
-What `store.py compare` says about these episodes, 180 for each policy:
+| | Success | Wrong platform | Own platform, off-center | Dropped | Not grasped |
+|---|---|---|---|---|---|
+| D1, recorded | 171 of 180 | 2 | 1 | 3 | 3 |
+| D1, missing | 0 of 360 | 344 | 0 | 16 | 0 |
+| D2, recorded | 345 of 360 | 8 | 1 | 5 | 1 |
+| D2, missing | 9 of 180 | 145 | 1 | 25 | 0 |
+| D3, recorded | 493 of 540 | 35 | 1 | 9 | 2 |
 
-| Spec | Policy | Episodes that the dataset covers | Success, covered | Success, not covered |
+- **D1** puts the cube where its color went in D1 and does not follow the platform: 342 of the 344 cubes on a wrong platform are in the
+  slot that D1 has for their color. 15 of the 16 dropped cubes
+  were let go too early on the way there and lie 7 to 11 cm from the center of that platform.
+- **D2** picks the right one of the two slots that it has for a color; a policy that ignores the platforms would reach half. In the third
+  slot it still fails. All 9 successes there are blue cubes with the blue platform in the middle, between the two slots that D2 has for blue.
+- **D3** succeeds in all nine combinations, 47 to 59 times out of 60. What remains are mostly wrong choices: 30 of the 35 cubes on a wrong
+  platform are on the middle one, whatever its color.
+- **The training loss** does not tell the datasets apart: its mean over the last 10,000 steps is 0.033 to 0.034 for every policy.
+
+The same episodes under two datasets (successes after seeds 1000, 1001, 1002):
+
+| Combinations | Episodes | | | Better by the rule |
 |---|---|---|---|---|
-| Object Poses, Image Augmentations, Object Properties (each) | D1, seed 1000 | 180 of 180 | 57/180 | – |
-| | D1, seed 1001 | 180 of 180 | 58/180 | – |
-| | D2, seed 1000 | 180 of 180 | 121/180 | – |
-| | D2, seed 1001 | 180 of 180 | 112/180 | – |
-| | D3, seed 1000 | 180 of 180 | 162/180 | – |
-| | D3, seed 1001 | 180 of 180 | 159/180 | – |
-| **Goal Assignment** | D1, seed 1000 | 60 of 180 | **57/60** | **0/120** |
-| | D1, seed 1001 | 60 of 180 | **58/60** | **0/120** |
-| | D2, seed 1000 | 120 of 180 | **118/120** | **3/60** |
-| | D2, seed 1001 | 120 of 180 | **111/120** | **1/60** |
-| | D3, seed 1000 | 180 of 180 | **162/180** | – |
-| | D3, seed 1001 | 180 of 180 | **159/180** | – |
+| recorded in D2, missing in D1 | 60 | D1: 0, 0, 0 | D2: 60, 56, 59 | D2 |
+| recorded in D3, missing in D1 | 120 | D1: 0, 0, 0 | D3: 107, 107, 115 | D3 |
+| recorded in D3, missing in D2 | 60 | D2: 3, 1, 5 | D3: 53, 52, 59 | D3 |
+| recorded in D1 (60 each) and D2 (30 each) | 60 | D1: 57, 58, 56 | D2: 58, 55, 57 | neither |
+| recorded in D1 (60 each) and D3 (20 each) | 60 | D1: 57, 58, 56 | D3: 55, 52, 57 | neither |
+| recorded in D2 (30 each) and D3 (20 each) | 120 | D2: 118, 111, 116 | D3: 109, 107, 113 | neither |
+
+What `store.py compare` says about these episodes:
+
+| Spec | Dataset | Episodes that it covers, per policy | Success, covered | Success, not covered |
+|---|---|---|---|---|
+| Object Poses, Image Augmentations, Object Properties (each) | D1 | 180 of 180 | 57, 58, 56 of 180 | – |
+| | D2 | 180 of 180 | 121, 112, 121 of 180 | – |
+| | D3 | 180 of 180 | 162, 159, 172 of 180 | – |
+| **Goal Assignment** | D1 | 60 of 180 | **57, 58, 56 of 60** | **0, 0, 0 of 120** |
+| | D2 | 120 of 180 | **118, 111, 116 of 120** | **3, 1, 5 of 60** |
+| | D3 | 180 of 180 | **162, 159, 172 of 180** | – |
+
+**Next step.** The third row of [the table above](#what-follows-from-the-results) applies: D2 gets 48 more attempts, 16 of each combination
+that the check reports as missing. This follow-up was started on 2026-12-28.
 
 ## What was added
 
@@ -339,7 +353,7 @@ chosen from it. The test episodes are new start states, not recorded episodes. T
 Three ways to check our results, from fast to complete:
 
 1. **Without a simulator (minutes).** Download the datasets, run step 2, and compare the output with ours.
-2. **One policy (estimate: 3 hours).** Download a checkpoint and run step 4 for it.
+2. **One policy (1 to 2.5 hours).** Download a checkpoint and run step 4 for it.
 3. **Everything (estimate: a day and a half on one RTX 5080).** Steps 1 to 6.
 
 | | Hugging Face | Commit |
@@ -347,8 +361,9 @@ Three ways to check our results, from fast to complete:
 | D1 | [cubesort_d1](https://huggingface.co/datasets/vincenttseng26/cubesort_d1) | `d769bfcae439a8ff09a6f5028f8d3920ffe4af61` |
 | D2 | [cubesort_d2](https://huggingface.co/datasets/vincenttseng26/cubesort_d2) | `e10868c6d059babc1a100e4d473fb9d1c4f231cd` |
 | D3 | [cubesort_d3](https://huggingface.co/datasets/vincenttseng26/cubesort_d3) | `df9c80fcaa733fd60c3f034374a9e2a798c07fe2` |
+| Best policy: D3, seed 1002 | [act_sort_d3_s1002](https://huggingface.co/vincenttseng26/act_sort_d3_s1002) | `fadeb8b2ec0b70ec6dd48747366fea27c082e3f1` |
 
-The files are those that we used, byte for byte. For the first way, with `HF_USER=vincenttseng26`:
+The datasets are those that we used, byte for byte. For the first way, with `HF_USER=vincenttseng26`:
 
 ```bash
 download() { uv run hf download "vincenttseng26/cubesort_$1" --repo-type dataset --revision "$2" --local-dir "datasets/vincenttseng26/cubesort_$1"; }
@@ -358,8 +373,17 @@ download d3 df9c80fcaa733fd60c3f034374a9e2a798c07fe2
 ```
 
 Then step 2. The numbers have to be those of [Recordings and verification](#recordings-and-verification-2026-12-24-and-25): `PASS` from the
-audit for all three, and `RESULT: coverage spec NOT met` for Goal Assignment and Relative Position of D1 and D2 only. The checkpoint
-follows after the evaluations.
+audit for all three, and `RESULT: coverage spec NOT met` for Goal Assignment and Relative Position of D1 and D2 only.
+
+For the second way:
+
+```bash
+uv run hf download vincenttseng26/act_sort_d3_s1002 --revision fadeb8b2ec0b70ec6dd48747366fea27c082e3f1 \
+    --local-dir outputs/train/act_sort_d3_s1002/checkpoints/100000/pretrained_model
+```
+
+Then `evaluate d3 1002` of step 4 (simulator shell). We got 172 of 180. Seed 1002 was chosen for the upload because it is the best of the nine on these 180
+episodes, so expect a repetition to come out a little lower; the average of the three D3 policies is 164 of 180.
 
 | Item | Value |
 |---|---|
@@ -371,7 +395,7 @@ follows after the evaluations.
 | Seeds | [Seeds and dataset splits](#seeds-and-dataset-splits) |
 | Settings | complete in the commands above; everything else is the default of LeRobot 0.4.4, and `train_config.json` in every checkpoint lists all values |
 | Evaluation | `eval/cube_sorting_eval.py`; one environment, 180 episodes, last checkpoint only |
-| Reported runs | all nine policies will be reported, whatever they show |
+| Reported runs | all nine policies, whatever they show; no evaluation was repeated |
 | Uncertainty | 95 % Wilson interval over the episodes of one policy; the chance in the training shows in the three policies of a dataset, and the rule above compares datasets |
 
 What a repetition should give:

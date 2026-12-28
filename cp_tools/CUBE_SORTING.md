@@ -106,6 +106,7 @@ All 540 attempts ended with the cube on the platform of its color, so every data
 | Episodes, frames | 180, 109,190 | 180, 108,327 | 180, 109,115 |
 | Episodes per combination | 3 x 60 | 6 x 30 | 9 x 20 |
 | Wrong platform, standstill | 0, 0 | 0, 0 | 0, 0 |
+| Longest stop of the arm (60 frames are 1 s) | 11 frames | 13 frames | 13 frames |
 | Arrangements of the platforms | 4 of 6 | 5 of 6 | 6 of 6 |
 | Smallest number of episodes with a platform in one slot | 33 | 30 | 52 |
 
@@ -171,7 +172,8 @@ How the episodes ended, three policies together:
   slot it still fails. All 9 successes there are blue cubes with the blue platform in the middle, between the two slots that D2 has for blue.
 - **D3** succeeds in all nine combinations, 47 to 59 times out of 60. What remains are mostly wrong choices: 30 of the 35 cubes on a wrong
   platform are on the middle one, whatever its color.
-- **The training loss** does not tell the datasets apart: its mean over the last 10,000 steps is 0.033 to 0.034 for every policy.
+- **The training loss** does not tell the datasets apart: for every policy it is below 0.1 after 15,000 steps, its mean over the last 10,000
+  steps is 0.033 to 0.034, and that is about 5 % less than over the 10,000 steps before.
 
 The same episodes under two datasets (successes after seeds 1000, 1001, 1002):
 

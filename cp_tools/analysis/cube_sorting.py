@@ -349,7 +349,8 @@ def plot_endings(datasets: list[str], results: dict, path: Path) -> None:
 
 def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[str, pd.DataFrame], results: dict, path: Path) -> None:
     """The figure of the report: success per combination, with n recorded episodes (recorded ones outlined), and the endings, side by side."""
-    width, height, bottom, side, gap, left = 7.4, 2.12, 0.42, 1.26, 0.14, 0.58  # inches
+    many = len(datasets) > 3
+    width, height, bottom, side, gap, left = 7.4, 2.12, 0.42, 1.04 if many else 1.26, 0.1 if many else 0.14, 0.58  # inches
     fig = plt.figure(figsize=(width, height))
 
     def area(x: float, w: float):
@@ -358,9 +359,9 @@ def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[st
     for i, d in enumerate(datasets):
         ax = area(left + i * (side + gap), side)
         _success_map(ax, runs[d], counts[d] >= minimum, unit="", counts=counts[d])
-        ax.set_title(f"{d}: success (%)", fontsize=8, pad=3)
+        ax.set_title(d if many else f"{d}: success (%)", fontsize=8, pad=3)
         ax.set_xlabel("slot of its platform", fontsize=8, labelpad=2)
-        ax.tick_params(labelsize=7.5, pad=2)
+        ax.tick_params(labelsize=7 if many else 7.5, pad=2)
         if i:
             ax.set_yticklabels([])
         else:
@@ -372,7 +373,7 @@ def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[st
     ax.tick_params(labelsize=7.5, pad=2)
     ax.xaxis.labelpad = 2
     handles = [Rectangle((0, 0), 1, 1, color=color) for color in MODE_COLORS]
-    ax.legend(handles, MODES, ncols=3, loc="lower right", bbox_to_anchor=(1.03, 0.98), frameon=False, fontsize=7, handlelength=0.9, handletextpad=0.4,
+    ax.legend(handles, MODES, ncols=2 if many else 3, loc="lower right", bbox_to_anchor=(1.03, 0.98), frameon=False, fontsize=7, handlelength=0.9, handletextpad=0.4,
               columnspacing=0.9, labelspacing=0.25)
     fig.savefig(path, dpi=300)
     plt.close(fig)

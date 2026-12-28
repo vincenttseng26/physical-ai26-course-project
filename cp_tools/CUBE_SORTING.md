@@ -215,15 +215,15 @@ platform of the cube's color, without a standstill. D2+ is D2 and these 48 episo
 D2+ is trained with the settings and seeds of the other datasets, so its 100,000 steps are 5.8 passes over the data instead of 7.4. The question,
 written down before: is D2+ better than D2 on the 3 combinations, by the rule?
 
-First of the three policies (2026-12-29); the other two are running, and the rule needs all three:
+Two of the three policies (2026-12-29); the evaluation of the third is running, and the rule needs all three:
 
 | Policy | The 3 combinations that D2 lacks | The other 6 | All 180 |
 |---|---|---|---|
 | D2, seeds 1000, 1001, 1002 | 3, 1, 5 of 60 | 118, 111, 116 of 120 | 121, 112, 121 |
-| **D2+, seed 1000** | **54 of 60** | 116 of 120 | 170 |
+| **D2+, seeds 1000, 1001** | **54, 57 of 60** | 116, 116 of 120 | 170, 173 |
 | D3, seeds 1000, 1001, 1002 | 53, 52, 59 of 60 | 109, 107, 113 of 120 | 162, 159, 172 |
 
-On 2026-12-28 the GPU was needed for something else: the evaluation of this policy was stopped after about 11 episodes, before anybody looked at
+On 2026-12-28 the GPU was needed for something else: the evaluation of D2+, seed 1000, was stopped after about 11 episodes, before anybody looked at
 them, and the training with seed 1001 at 7 %. Both started again from the beginning, with the same seeds and code.
 
 ## What was added

@@ -394,6 +394,7 @@ Three ways to check our results, from fast to complete:
 | D1 | [cubesort_d1](https://huggingface.co/datasets/vincenttseng26/cubesort_d1) | `d769bfcae439a8ff09a6f5028f8d3920ffe4af61` |
 | D2 | [cubesort_d2](https://huggingface.co/datasets/vincenttseng26/cubesort_d2) | `e10868c6d059babc1a100e4d473fb9d1c4f231cd` |
 | D3 | [cubesort_d3](https://huggingface.co/datasets/vincenttseng26/cubesort_d3) | `df9c80fcaa733fd60c3f034374a9e2a798c07fe2` |
+| D2+ (follow-up) | [cubesort_d2plus](https://huggingface.co/datasets/vincenttseng26/cubesort_d2plus) | `9196d4b6fc1b15ba13b2dd3b9df935d99d0d4e5f` |
 | Best policy: D3, seed 1002 | [act_sort_d3_s1002](https://huggingface.co/vincenttseng26/act_sort_d3_s1002) | `fadeb8b2ec0b70ec6dd48747366fea27c082e3f1` |
 
 The datasets are those that we used, byte for byte. For the first way, with `HF_USER=vincenttseng26`:
@@ -403,10 +404,12 @@ download() { uv run hf download "vincenttseng26/cubesort_$1" --repo-type dataset
 download d1 d769bfcae439a8ff09a6f5028f8d3920ffe4af61
 download d2 e10868c6d059babc1a100e4d473fb9d1c4f231cd
 download d3 df9c80fcaa733fd60c3f034374a9e2a798c07fe2
+download d2plus 9196d4b6fc1b15ba13b2dd3b9df935d99d0d4e5f   # follow-up
 ```
 
 Then step 2. The numbers have to be those of [Recordings and verification](#recordings-and-verification-2026-12-24-and-25): `PASS` from the
-audit for all three, and `RESULT: coverage spec NOT met` for Goal Assignment and Relative Position of D1 and D2 only.
+audit for D1 to D3, and `RESULT: coverage spec NOT met` for Goal Assignment and Relative Position of D1 and D2 only. D2+ meets all five
+requirements; the audit does not apply to it ([step 7](#7-follow-up-the-extended-d2)).
 
 For the second way:
 

@@ -265,11 +265,14 @@ def expectations(policies: dict[str, list[dict]]) -> list[dict]:
 # ---- Output ------------------------------------------------------------------------
 
 
-def _cells(ax, values: np.ndarray, texts, colors, text_colors, recorded: np.ndarray) -> None:
+def _cells(ax, values: np.ndarray, texts, colors, text_colors, recorded: np.ndarray, small=None) -> None:
+    """``small`` gives a second, smaller line for every cell."""
     for c in range(3):
         for s in range(3):
             ax.add_patch(Rectangle((s, 2 - c), 1, 1, facecolor=colors(values[c, s], c, s), edgecolor="white", lw=2))
-            ax.text(s + 0.5, 2.5 - c, texts(c, s), ha="center", va="center", fontsize=8, color=text_colors(values[c, s]))
+            ax.text(s + 0.5, (2.62 if small else 2.5) - c, texts(c, s), ha="center", va="center", fontsize=8, color=text_colors(values[c, s]))
+            if small:
+                ax.text(s + 0.5, 2.27 - c, small(c, s), ha="center", va="center", fontsize=6, color=text_colors(values[c, s]))
             if recorded[c, s]:
                 ax.add_patch(Rectangle((s + 0.04, 2.04 - c), 0.92, 0.92, fill=False, edgecolor="black", lw=1.3))
     ax.set(xlim=(0, 3), ylim=(0, 3), xticks=[0.5, 1.5, 2.5], yticks=[2.5, 1.5, 0.5], aspect="equal")
@@ -303,11 +306,12 @@ def plot_combinations(datasets: list[str], counts: dict, minimum: int, runs: dic
     plt.close(fig)
 
 
-def _success_map(ax, runs: pd.DataFrame, recorded: np.ndarray, unit: str = " %") -> None:
+def _success_map(ax, runs: pd.DataFrame, recorded: np.ndarray, unit: str = " %", counts: np.ndarray | None = None) -> None:
     ramp = matplotlib.colormaps["Blues"]
     wins, n = success_table(runs)
     rate = wins / np.maximum(n, 1)
-    _cells(ax, rate, lambda c, s: f"{100 * rate[c, s]:.0f}{unit}", lambda v, c, s: ramp(0.06 + 0.84 * v), lambda v: "white" if v > 0.55 else "black", recorded)
+    _cells(ax, rate, lambda c, s: f"{100 * rate[c, s]:.0f}{unit}", lambda v, c, s: ramp(0.06 + 0.84 * v), lambda v: "white" if v > 0.55 else "black", recorded,
+           None if counts is None else lambda c, s: f"n={counts[c, s]}")
 
 
 def _ending_bars(ax, datasets: list[str], results: dict, least: float = 6) -> list[tuple[str, dict]]:
@@ -344,7 +348,7 @@ def plot_endings(datasets: list[str], results: dict, path: Path) -> None:
 
 
 def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[str, pd.DataFrame], results: dict, path: Path) -> None:
-    """The figure of the report: success per combination (recorded ones outlined) and the endings, side by side."""
+    """The figure of the report: success per combination, with n recorded episodes (recorded ones outlined), and the endings, side by side."""
     width, height, bottom, side, gap, left = 7.4, 2.12, 0.42, 1.26, 0.14, 0.58  # inches
     fig = plt.figure(figsize=(width, height))
 
@@ -353,7 +357,7 @@ def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[st
 
     for i, d in enumerate(datasets):
         ax = area(left + i * (side + gap), side)
-        _success_map(ax, runs[d], counts[d] >= minimum, unit="")
+        _success_map(ax, runs[d], counts[d] >= minimum, unit="", counts=counts[d])
         ax.set_title(f"{d}: success (%)", fontsize=8, pad=3)
         ax.set_xlabel("slot of its platform", fontsize=8, labelpad=2)
         ax.tick_params(labelsize=7.5, pad=2)

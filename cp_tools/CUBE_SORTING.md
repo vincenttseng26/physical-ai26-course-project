@@ -197,8 +197,23 @@ What `store.py compare` says about these episodes:
 | | D2 | 120 of 180 | **118, 111, 116 of 120** | **3, 1, 5 of 60** |
 | | D3 | 180 of 180 | **162, 159, 172 of 180** | – |
 
-**Next step.** The third row of [the table above](#what-follows-from-the-results) applies: D2 gets 48 more attempts, 16 of each combination
-that the check reports as missing. This follow-up was started on 2026-12-28.
+**Next step.** The third row of [the table above](#what-follows-from-the-results) applies, see below.
+
+### Follow-up: the extended D2 (2026-12-28)
+
+D2 gets what its verification report asks for: 48 more attempts, 16 of each missing combination, recorded with seed 104. All 48 ended on the
+platform of the cube's color, without a standstill. D2+ is D2 and these 48 episodes.
+
+| | D2 | D2+ |
+|---|---|---|
+| Episodes, frames | 180, 108,327 | 228, 137,347 |
+| Episodes per combination | 6 x 30, 3 x 0 | 6 x 30, 3 x 16 |
+| Object Poses, Image Augmentations, Object Properties | met | met |
+| **Goal Assignment** | **not met: 6/9 combinations** | met: 9/9 |
+| Relative Position (addition) | not met: 11 of 12 cells | met |
+
+D2+ is trained with the settings and seeds of the other datasets, so its 100,000 steps are 5.8 passes over the data instead of 7.4. The question,
+written down before: is D2+ better than D2 on the 3 combinations, by the rule? The trainings and evaluations are running.
 
 ## What was added
 
@@ -336,10 +351,26 @@ uv run python cp_tools/analysis/rollout_frames.py outputs/rollout_record/sort_d1
 uv run python cp_tools/analysis/plot_train_loss.py <the nine training logs> --labels D1 D1 D1 D2 D2 D2 D3 D3 D3 --logy --smooth 5 --title "" --size 2.9 1.75 --out outputs/analysis/cube_sorting/loss.png
 ```
 
+### 7. Follow-up: the extended D2
+
+```bash
+# simulator shell: 48 attempts, 16 of each combination that D2 lacks
+python scripts/datagen/generate.py --task HCIS-CubeSortingD2Missing-SingleArm-v0 --num_envs 1 --num_demos 48 --seed 104 --device cuda --enable_cameras \
+    --headless --record --use_lerobot_recorder --lerobot_dataset_repo_id "${HF_USER}/cubesort_d2missing" --step_hz 1000
+# general shell
+uv run python cp_tools/audit_cube_sorting.py "datasets/${HF_USER}/cubesort_d2missing" --combinations 3 --episodes 48 --missing 3
+HF_LEROBOT_HOME="$PWD/datasets" uv run lerobot-edit-dataset --repo_id "${HF_USER}/cubesort_d2plus" \
+    --operation.type merge --operation.repo_ids "['${HF_USER}/cubesort_d2', '${HF_USER}/cubesort_d2missing']"
+```
+
+Then ingest and verify `cubesort_d2plus` as in step 2, and steps 3 to 6 with `d2plus` as a further dataset (label `D2+` in step 6). The audit is for the
+48 new attempts: it demands the same number of episodes for every combination, which D2+ does not have on purpose.
+
 ## Seeds and dataset splits
 
 | Use | Seeds | Start states |
 |---|---|---|
+| Training data of the follow-up | 104 for the 48 new attempts of D2+ | 16 of each combination that D2 lacks |
 | Training data | 101 for D1, D2 and D3 | 180 attempts each, the same but for the combination; all saved episodes are used for training, none is held out |
 | Training | 1000, 1001, 1002 for every dataset | – |
 | Test | 42 | 180 simulated episodes, 20 of each combination, the same for all nine policies |

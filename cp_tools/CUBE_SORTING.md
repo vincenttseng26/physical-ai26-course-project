@@ -215,16 +215,27 @@ platform of the cube's color, without a standstill. D2+ is D2 and these 48 episo
 D2+ is trained with the settings and seeds of the other datasets, so its 100,000 steps are 5.8 passes over the data instead of 7.4. The question,
 written down before: is D2+ better than D2 on the 3 combinations, by the rule?
 
-Two of the three policies (2026-12-29); the evaluation of the third is running, and the rule needs all three:
+**Yes.** 180 episodes per policy, the same as for the nine others (2026-12-29); successes after seeds 1000, 1001, 1002:
 
-| Policy | The 3 combinations that D2 lacks | The other 6 | All 180 |
+| Dataset | The 3 combinations that D2 lacks | The other 6 | All 180 |
 |---|---|---|---|
-| D2, seeds 1000, 1001, 1002 | 3, 1, 5 of 60 | 118, 111, 116 of 120 | 121, 112, 121 |
-| **D2+, seeds 1000, 1001** | **54, 57 of 60** | 116, 116 of 120 | 170, 173 |
-| D3, seeds 1000, 1001, 1002 | 53, 52, 59 of 60 | 109, 107, 113 of 120 | 162, 159, 172 |
+| D2 | 3, 1, 5 of 60 | 118, 111, 116 of 120 | 121, 112, 121 = 66 % |
+| **D2+** | **54, 57, 57 of 60** | 116, 116, 119 of 120 | **170, 173, 176 = 96 %** |
+| D3 | 53, 52, 59 of 60 | 109, 107, 113 of 120 | 162, 159, 172 = 91 % |
+
+- **Against D2:** by the rule, D2+ is better on the 3 combinations and over all 180 episodes; on the other 6, neither is better. The 48 new
+  episodes (27 % more data) close the gap that the verification reported, and they cost nothing elsewhere.
+- **Against D3:** over all episodes and on the 3 combinations, neither is better by the rule. On the 6 combinations with 30 instead of 20 episodes, each
+  policy of D2+ succeeds more often than each of D3. We had not planned this comparison, so it is an observation, not a test.
+- **Per combination:** 52 to 60 of 60; the lowest is green/left (15, 19, 18 of 20), one of the three with 16 episodes. blue/middle: 60 of 60.
+- **The 21 other episodes:** 13 on a wrong platform, 5 dropped, 2 not grasped, 1 on its own platform but off-center.
+- **Verification and rollouts:** every requirement counts all 180 episodes as covered. The loss is as for the other datasets (mean of the last 10,000 steps: 0.034).
+- **Not tested:** 48 more episodes of combinations that D2 already has. The larger number of episodes alone could therefore have a part in the result, but
+  D1, with 60 episodes of each of its combinations, solves none of the others.
 
 On 2026-12-28 the GPU was needed for something else: the evaluation of D2+, seed 1000, was stopped after about 11 episodes, before anybody looked at
-them, and the training with seed 1001 at 7 %. Both started again from the beginning, with the same seeds and code.
+them, and the training with seed 1001 at 7 %. Both started again from the beginning, with the same seeds and code. The evaluations with seeds 1001 and
+1002 ran once.
 
 ## What was added
 
@@ -384,7 +395,7 @@ Then ingest and verify `cubesort_d2plus` as in step 2, and steps 3 to 6 with `d2
 | Training data of the follow-up | 104 for the 48 new attempts of D2+ | 16 of each combination that D2 lacks |
 | Training data | 101 for D1, D2 and D3 | 180 attempts each, the same but for the combination; all saved episodes are used for training, none is held out |
 | Training | 1000, 1001, 1002 for every dataset | – |
-| Test | 42 | 180 simulated episodes, 20 of each combination, the same for all nine policies |
+| Test | 42 | 180 simulated episodes, 20 of each combination, the same for all twelve policies |
 | Tests of the code before the recordings | 9001, 9101, 9102, 9103 | 24 attempts, not used for any result |
 
 There is no validation set, because nothing is selected on one: the settings are those of the Entry Level, and only the last
@@ -398,7 +409,7 @@ Three ways to check our results, from fast to complete:
 
 1. **Without a simulator (minutes).** Download the datasets, run step 2, and compare the output with ours.
 2. **One policy (1 to 2.5 hours).** Download a checkpoint and run step 4 for it.
-3. **Everything (estimate: a day and a half on one RTX 5080).** Steps 1 to 6.
+3. **Everything (estimate: two days on one RTX 5080).** Steps 1 to 7.
 
 | | Hugging Face | Commit |
 |---|---|---|
@@ -406,7 +417,8 @@ Three ways to check our results, from fast to complete:
 | D2 | [cubesort_d2](https://huggingface.co/datasets/vincenttseng26/cubesort_d2) | `e10868c6d059babc1a100e4d473fb9d1c4f231cd` |
 | D3 | [cubesort_d3](https://huggingface.co/datasets/vincenttseng26/cubesort_d3) | `df9c80fcaa733fd60c3f034374a9e2a798c07fe2` |
 | D2+ (follow-up) | [cubesort_d2plus](https://huggingface.co/datasets/vincenttseng26/cubesort_d2plus) | `9196d4b6fc1b15ba13b2dd3b9df935d99d0d4e5f` |
-| Best policy: D3, seed 1002 | [act_sort_d3_s1002](https://huggingface.co/vincenttseng26/act_sort_d3_s1002) | `fadeb8b2ec0b70ec6dd48747366fea27c082e3f1` |
+| Best policy: D2+, seed 1002 | [act_sort_d2plus_s1002](https://huggingface.co/vincenttseng26/act_sort_d2plus_s1002) | `a7496103e005a24a04a66a0c44f7b65914c07d38` |
+| Best policy of D3: seed 1002 | [act_sort_d3_s1002](https://huggingface.co/vincenttseng26/act_sort_d3_s1002) | `fadeb8b2ec0b70ec6dd48747366fea27c082e3f1` |
 
 The datasets are those that we used, byte for byte. For the first way, with `HF_USER=vincenttseng26`:
 
@@ -425,12 +437,12 @@ requirements; the audit does not apply to it ([step 7](#7-follow-up-the-extended
 For the second way:
 
 ```bash
-uv run hf download vincenttseng26/act_sort_d3_s1002 --revision fadeb8b2ec0b70ec6dd48747366fea27c082e3f1 \
-    --local-dir outputs/train/act_sort_d3_s1002/checkpoints/100000/pretrained_model
+uv run hf download vincenttseng26/act_sort_d2plus_s1002 --revision a7496103e005a24a04a66a0c44f7b65914c07d38 \
+    --local-dir outputs/train/act_sort_d2plus_s1002/checkpoints/100000/pretrained_model
 ```
 
-Then `evaluate d3 1002` of step 4 (simulator shell). We got 172 of 180. Seed 1002 was chosen for the upload because it is the best of the nine on these 180
-episodes, so expect a repetition to come out a little lower; the average of the three D3 policies is 164 of 180.
+Then `evaluate d2plus 1002` of step 4 (simulator shell). We got 176 of 180. This policy was chosen for the upload because it is the best of the twelve on these 180
+episodes, so expect a repetition to come out a little lower; the average of the three D2+ policies is 173 of 180. The best policy of D3 (172 of 180) works the same way.
 
 | Item | Value |
 |---|---|
@@ -438,11 +450,11 @@ episodes, so expect a repetition to come out a little lower; the average of the 
 | Expectations and rule | written before any recording for these datasets: commits `6e1f31c` and `ea1e4f8`; common recording seed since `14970e0`; see `git log -p cp_tools/CUBE_SORTING.md` |
 | Packages | `uv.lock` for the general environment, `make install-sim` for the simulator; Isaac Sim 5.1.0, Isaac Lab 0.54.3 (submodule at `4df6560e`), LeIsaac 0.4.0, LeRobot 0.4.4, PyTorch 2.7.0 (CUDA 12.8), Python 3.11 |
 | Machine | Ubuntu 24.04, NVIDIA driver 580.126, RTX 5080 with 16 GB; 1 training and 1 simulator fit side by side |
-| Disk space | about 16 GB for the datasets, checkpoints and videos |
+| Disk space | about 20 GB for the datasets, checkpoints and videos, with the follow-up |
 | Seeds | [Seeds and dataset splits](#seeds-and-dataset-splits) |
 | Settings | complete in the commands above; everything else is the default of LeRobot 0.4.4, and `train_config.json` in every checkpoint lists all values |
 | Evaluation | `eval/cube_sorting_eval.py`; one environment, 180 episodes, last checkpoint only |
-| Reported runs | all nine policies, whatever they show; no evaluation was repeated |
+| Reported runs | all twelve policies, whatever they show; no finished evaluation was repeated, one was [stopped and started again](#follow-up-the-extended-d2-2026-12-28) |
 | Uncertainty | 95 % Wilson interval over the episodes of one policy; the chance in the training shows in the three policies of a dataset, and the rule above compares datasets |
 
 What a repetition should give:

@@ -350,7 +350,7 @@ def plot_endings(datasets: list[str], results: dict, path: Path) -> None:
 def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[str, pd.DataFrame], results: dict, path: Path) -> None:
     """The figure of the report: success per combination, with n recorded episodes (recorded ones outlined), and the endings, side by side."""
     many = len(datasets) > 3
-    width, height, bottom, side, gap, left = 7.4, 2.12, 0.42, 1.04 if many else 1.26, 0.1 if many else 0.14, 0.58  # inches
+    width, height, bottom, side, gap, left = 7.4, 1.86 if many else 2.12, 0.42, 1.04 if many else 1.26, 0.1 if many else 0.14, 0.58  # inches
     fig = plt.figure(figsize=(width, height))
 
     def area(x: float, w: float):
@@ -373,8 +373,11 @@ def plot_overview(datasets: list[str], counts: dict, minimum: int, runs: dict[st
     ax.tick_params(labelsize=7.5, pad=2)
     ax.xaxis.labelpad = 2
     handles = [Rectangle((0, 0), 1, 1, color=color) for color in MODE_COLORS]
-    ax.legend(handles, MODES, ncols=2 if many else 3, loc="lower right", bbox_to_anchor=(1.03, 0.98), frameon=False, fontsize=7, handlelength=0.9, handletextpad=0.4,
-              columnspacing=0.9, labelspacing=0.25)
+    style = dict(frameon=False, fontsize=7, handlelength=0.9, handletextpad=0.4)
+    if many:  # one row above everything
+        fig.legend(handles, MODES, ncols=len(MODES), loc="upper right", bbox_to_anchor=(0.995, 1.0), columnspacing=1.6, borderaxespad=0.1, **style)
+    else:
+        ax.legend(handles, MODES, ncols=3, loc="lower right", bbox_to_anchor=(1.03, 0.98), columnspacing=0.9, labelspacing=0.25, **style)
     fig.savefig(path, dpi=300)
     plt.close(fig)
 

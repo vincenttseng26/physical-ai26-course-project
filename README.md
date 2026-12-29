@@ -11,7 +11,7 @@ This repository provides a simulation-based learning framework for robot manipul
 the whole pipeline (setup, recording, verification, training, evaluation, and
 diagnosis) and links to the detailed guides below.
 
-## This fork: our course project
+## This fork: Our course project
 
 | Level | Task | What we changed, results, and the commands to reproduce them |
 |---|---|---|
